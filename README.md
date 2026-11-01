@@ -173,7 +173,7 @@ Bu, UAC istemeyen `asInvoker` bir exe üretir (manifest değiştirilmez); üreti
 
 ## Hazır çıktılar (`release/`)
 
-- `LD FDPI_1.0.0_x64-setup.exe` — NSIS kurulumu (motor + WebView2Loader + yönetici manifestosu + yeni ikon).
+- `LD-FDPI_1.0.0_x64-setup.exe` — NSIS kurulumu (motor + WebView2Loader + yönetici manifestosu + yeni ikon).
 - `LD-FDPI.exe` + `spoofdpi.exe` + `WebView2Loader.dll` — taşınabilir klasör; üç dosya birlikte taşınmalıdır.
 - `LD-FDPI-portable.zip` — üç dosyanın paketlenmiş hâli (GitHub Releases için).
 - İndirme: **https://github.com/LilDosto/LD-FDPI/releases/latest**
