@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+# Target dir is a sibling of the project (see scripts/target-dir.js)
+.ld-fdpi-target/
+# The official SpoofDPI sidecar is pinned in the repository so a fresh clone can
+# build without network access; everything else under binaries is ignored.
+src-tauri/binaries/*.exe
+src-tauri/binaries/*.log
+!src-tauri/binaries/spoofdpi-x86_64-pc-windows-gnu.exe
+!src-tauri/binaries/spoofdpi-x86_64-pc-windows-msvc.exe
+!src-tauri/binaries/.gitkeep
+
+# Build outputs (uploaded to GitHub Releases instead)
+release/
+
+# Logs & OS
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

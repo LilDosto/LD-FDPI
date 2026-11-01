@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="LD FDPI logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070D18"/>
+      <stop offset="0.55" stop-color="#0E1A2B"/>
+      <stop offset="1" stop-color="#070C15"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0.18" y1="0.05" x2="0.82" y2="0.95">
+      <stop offset="0" stop-color="#5EE7FF"/>
+      <stop offset="0.35" stop-color="#38BDF8"/>
+      <stop offset="0.7" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#F0F9FF"/>
+      <stop offset="1" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.44" r="0.5">
+      <stop offset="0" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="0.65" stop-color="#2563EB" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="card">
+      <rect x="0" y="0" width="1024" height="1024" rx="220"/>
+    </clipPath>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+
+  <g clip-path="url(#card)">
+    <!-- circuit grid -->
+    <g stroke="#1E3A5F" stroke-opacity="0.32" stroke-width="2">
+      <path d="M128 64V960M256 64V960M384 64V960M512 64V960M640 64V960M768 64V960M896 64V960"/>
+      <path d="M64 128H960M64 256H960M64 384H960M64 512H960M64 640H960M64 768H960M64 896H960"/>
+    </g>
+
+    <!-- halo -->
+    <circle cx="512" cy="470" r="360" fill="url(#halo)" filter="url(#blur)"/>
+
+    <!-- network nodes -->
+    <g stroke="#38BDF8" stroke-opacity="0.55" stroke-width="5">
+      <path d="M150 262 L246 332"/>
+      <path d="M874 300 L790 366"/>
+      <path d="M128 690 L232 640"/>
+      <path d="M896 700 L792 646"/>
+    </g>
+    <g fill="#7DD3FC">
+      <circle cx="150" cy="262" r="13"/>
+      <circle cx="874" cy="300" r="11"/>
+      <circle cx="128" cy="690" r="9"/>
+      <circle cx="896" cy="700" r="12"/>
+      <circle cx="250" cy="336" r="7"/>
+      <circle cx="790" cy="366" r="7"/>
+      <circle cx="232" cy="640" r="6"/>
+      <circle cx="792" cy="646" r="6"/>
+    </g>
+
+    <!-- shield -->
+    <path d="M512 148 L812 258 V500 C812 678 694 802 512 880 C330 802 212 678 212 500 V258 Z"
+          fill="url(#shield)" stroke="#A5F3FC" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M512 198 L768 290 V500 C768 652 668 762 512 830 C356 762 256 652 256 500 V290 Z"
+          fill="none" stroke="#05101F" stroke-opacity="0.38" stroke-width="16" stroke-linejoin="round"/>
+
+    <!-- highlight -->
+    <path d="M512 172 L786 272 V420 C700 392 610 380 512 380 C414 380 324 392 238 420 V272 Z"
+          fill="#E0F2FE" fill-opacity="0.14"/>
+
+    <!-- lightning -->
+    <path d="M556 292 L404 574 H506 L458 768 L664 452 H548 Z"
+          fill="url(#bolt)" stroke="#05101F" stroke-width="10" stroke-linejoin="round"/>
+
+    <!-- LD monogram band -->
+    <rect x="326" y="678" width="372" height="126" rx="30"
+          fill="#05101F" fill-opacity="0.74" stroke="#7DD3FC" stroke-opacity="0.55" stroke-width="4"/>
+    <path d="M402 704 H436 V758 H486 V782 H402 Z" fill="#E2F3FF"/>
+    <path fill-rule="evenodd" d="M500 704 H534 C588 704 620 720 620 743 C620 766 588 782 534 782 H500 Z
+                                  M520 726 H532 C558 726 576 733 576 743 C576 753 558 760 532 760 H520 Z"
+          fill="#E2F3FF"/>
+  </g>
+</svg>
