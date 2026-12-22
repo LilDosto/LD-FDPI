@@ -1,0 +1,239 @@
+//go:build windows
+
+// Modified by the BypaxDPI project: Windows TUN support (Wintun). This file is not part of
+// upstream SpoofDPI v1.5.3 (Apache-2.0).
+
+package tun
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+
+	"github.com/rs/zerolog"
+	"github.com/xvzc/spoofdpi/internal/netutil"
+	"github.com/xvzc/spoofdpi/internal/packet"
+	"golang.zx2c4.com/wireguard/tun"
+)
+
+var StateFile = func() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		if d, err := os.UserCacheDir(); err == nil && d != "" {
+			base = d
+		} else {
+			base = os.TempDir()
+		}
+	}
+	dir := filepath.Join(base, "LD-FDPI")
+	_ = os.MkdirAll(dir, 0o700)
+	return filepath.Join(dir, "ld-fdpi-tun.state")
+}()
+
+func system32Netsh() string {
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = `C:\Windows`
+	}
+	return filepath.Join(root, "System32", "netsh.exe")
+}
+
+// createTunDevice loads the verified official wintun.dll next to the binary
+// via WireGuard's permitted Wintun API without embedding or dropping drivers.
+func createTunDevice() (tun.Device, error) {
+	return tun.CreateTUN("LD-TUN", 1500)
+}
+
+type tunSystemNetworkWindows struct {
+	logger       zerolog.Logger
+	tunDevice    tun.Device
+	defaultRoute *packet.Route
+}
+
+// NewTUNSystemNetwork creates a new TUNSystemNetwork for TUN mode on Windows.
+func NewTUNSystemNetwork(
+	logger zerolog.Logger,
+	defaultRoute *packet.Route,
+	fibID int,
+) (TUNSystemNetwork, error) {
+	dev, err := createTunDevice()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create Wintun device: %w", err)
+	}
+
+	return &tunSystemNetworkWindows{
+		logger:       logger,
+		tunDevice:    dev,
+		defaultRoute: defaultRoute,
+	}, nil
+}
+
+func (n *tunSystemNetworkWindows) TunDevice() tun.Device {
+	return n.tunDevice
+}
+
+func (n *tunSystemNetworkWindows) DefaultRoute() *packet.Route {
+	return n.defaultRoute
+}
+
+func (n *tunSystemNetworkWindows) FIBID() int {
+	return 1
+}
+
+func (n *tunSystemNetworkWindows) BindDialer(
+	dialer *net.Dialer,
+	network string,
+	targetIP net.IP,
+) error {
+	if n.defaultRoute == nil || n.defaultRoute.Iface.Name == "" {
+		return nil
+	}
+
+	iface := n.defaultRoute.Iface
+
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return fmt.Errorf("failed to get interface addresses: %w", err)
+	}
+
+	var sourceIP net.IP
+	for _, addr := range addrs {
+		if ipnet, ok := addr.(*net.IPNet); ok {
+			if targetIP.To4() != nil && ipnet.IP.To4() != nil && !ipnet.IP.IsLoopback() {
+				sourceIP = ipnet.IP
+				break
+			} else if targetIP.To4() == nil && ipnet.IP.To4() == nil && !ipnet.IP.IsLoopback() {
+				sourceIP = ipnet.IP
+				break
+			}
+		}
+	}
+
+	if sourceIP == nil {
+		return fmt.Errorf(
+			"no suitable IP address found on interface %s for target %s",
+			n.defaultRoute.Iface.Name,
+			targetIP,
+		)
+	}
+
+	if strings.HasPrefix(network, "tcp") {
+		dialer.LocalAddr = &net.TCPAddr{IP: sourceIP}
+	} else if strings.HasPrefix(network, "udp") {
+		dialer.LocalAddr = &net.UDPAddr{IP: sourceIP}
+	} else {
+		dialer.LocalAddr = &net.IPAddr{IP: sourceIP}
+	}
+
+	return nil
+}
+
+func (n *tunSystemNetworkWindows) BuildJobs() ([]netutil.NetworkJob, error) {
+	tunName, err := n.tunDevice.Name()
+	if err != nil {
+		tunName = "LD-TUN"
+	}
+
+	cidr, err := netutil.FindSafeCIDR()
+	if err != nil {
+		return nil, fmt.Errorf("failed to find safe subnet: %w", err)
+	}
+
+	tunLocalIP, err := netutil.AddrInCIDR(cidr, 1)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get local IP: %w", err)
+	}
+	tunRemoteIP, err := netutil.AddrInCIDR(cidr, 2)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get gateway IP: %w", err)
+	}
+
+	var jobs []netutil.NetworkJob
+
+	// 1. IP address assignment to the Wintun adapter
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "configure TUN interface IP",
+		Apply:       fmt.Sprintf("netsh interface ipv4 set address name=\"%s\" source=static address=%s mask=255.255.255.252 gateway=none", tunName, tunLocalIP),
+		Reset:       fmt.Sprintf("netsh interface ipv4 set address name=\"%s\" source=dhcp", tunName),
+	})
+
+	// 2. Route 0.0.0.0/1 via TUN
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "route 0.0.0.0/1 through TUN",
+		Apply:       fmt.Sprintf("netsh interface ipv4 add route 0.0.0.0/1 \"%s\" %s metric=1", tunName, tunRemoteIP),
+		Reset:       fmt.Sprintf("netsh interface ipv4 delete route 0.0.0.0/1 \"%s\"", tunName),
+	})
+
+	// 3. Route 128.0.0.0/1 via TUN
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "route 128.0.0.0/1 through TUN",
+		Apply:       fmt.Sprintf("netsh interface ipv4 add route 128.0.0.0/1 \"%s\" %s metric=1", tunName, tunRemoteIP),
+		Reset:       fmt.Sprintf("netsh interface ipv4 delete route 128.0.0.0/1 \"%s\"", tunName),
+	})
+
+	// 4. Configure DNS servers on TUN interface (ensures games/Roblox resolve DNS via TUN)
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "configure TUN primary DNS",
+		Apply:       fmt.Sprintf("netsh interface ipv4 set dnsservers name=\"%s\" source=static address=1.1.1.1 validate=no", tunName),
+		Reset:       fmt.Sprintf("netsh interface ipv4 set dnsservers name=\"%s\" source=dhcp", tunName),
+	})
+
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "add TUN secondary DNS",
+		Apply:       fmt.Sprintf("netsh interface ipv4 add dnsservers name=\"%s\" address=1.0.0.1 index=2 validate=no", tunName),
+		Reset:       "",
+	})
+
+	// 5. Send the DNS servers of the physical adapter through the TUN as well.
+	// They sit on the local subnet (or are reachable via the gateway) so the /1
+	// routes above lose to a more specific on-link route and Windows would query
+	// the ISP's resolver directly, bypassing the DoH interception.
+	if n.defaultRoute != nil {
+		for _, ip := range physicalDNSServers(n.defaultRoute.Iface.Name) {
+			if ip.Equal(net.ParseIP(tunLocalIP)) || ip.Equal(net.ParseIP(tunRemoteIP)) {
+				continue
+			}
+			jobs = append(jobs, netutil.NetworkJob{
+				Description: "route DNS server " + ip.String() + " through TUN",
+				Apply:       fmt.Sprintf("netsh interface ipv4 add route %s/32 \"%s\" %s metric=1", ip, tunName, tunRemoteIP),
+				Reset:       fmt.Sprintf("netsh interface ipv4 delete route %s/32 \"%s\"", ip, tunName),
+				Optional:    true,
+			})
+		}
+	}
+
+	return jobs, nil
+}
+
+var ipv4Pattern = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+
+// physicalDNSServers lists the IPv4 DNS servers configured on the given adapter.
+// The netsh output is localised, so only the addresses themselves are extracted.
+func physicalDNSServers(ifName string) []net.IP {
+	if ifName == "" {
+		return nil
+	}
+	cmd := exec.Command(system32Netsh(), "interface", "ipv4", "show", "dnsservers", ifName)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+
+	seen := map[string]bool{}
+	var servers []net.IP
+	for _, m := range ipv4Pattern.FindAllString(string(out), -1) {
+		ip := net.ParseIP(m)
+		if ip == nil || ip.To4() == nil || ip.IsLoopback() || ip.IsUnspecified() || seen[m] {
+			continue
+		}
+		seen[m] = true
+		servers = append(servers, ip)
+	}
+	return servers
+}

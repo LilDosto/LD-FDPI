@@ -1,0 +1,26 @@
+LD FDPI - Third-Party Notices
+==============================
+
+LD FDPI includes the following third-party software components. Full license texts are bundled alongside this file.
+
+1. SpoofDPI (spoofdpi.exe)
+   Project : https://github.com/xvzc/spoofdpi
+   Version : 1.5.3 (with BypaxDPI adaptive/Wintun patches and LD FDPI adjustments)
+   License : Apache License 2.0 (see SpoofDPI-LICENSE.txt)
+   Notes   : spoofdpi.exe is compiled from the modified source tree in `engine-spoofdpi/`.
+             Changes relative to upstream SpoofDPI v1.5.3: Windows Wintun TUN mode (`LD-TUN`),
+             adaptive `--https-auto` strategy ladder, hedged TCP dialing, IP-addressed DoH fallback
+             with bounded cache, LAN client filter, System32 netsh resolution, `%LOCALAPPDATA%\LD-FDPI`
+             state storage, hidden netsh windows, and HTTP request loop/deadline fixes. See `NOTICE-LD-FDPI.md`.
+
+2. Wintun (wintun.dll)
+   Project : https://www.wintun.net/
+   Version : 0.14.1 (amd64), distributed unmodified
+   Owner   : WireGuard LLC
+   License : Wintun Prebuilt Binaries License (see Wintun-LICENSE.txt)
+   Notes   : Used strictly via the Permitted API and verified before execution against SHA-256:
+             e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce
+
+3. Other Open-Source Dependencies
+   Full Rust, Go, and JavaScript dependency manifests are recorded in `package.json`, `package-lock.json`,
+   `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `engine-spoofdpi/go.mod`, and `engine-spoofdpi/go.sum`.

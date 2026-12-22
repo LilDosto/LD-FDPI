@@ -1,0 +1,84 @@
+{
+    "productName":  "LD FDPI",
+    "version":  "1.8.26",
+    "identifier":  "com.ldfdpi.desktop",
+    "build":  {
+                  "beforeDevCommand":  "npm run dev",
+                  "devUrl":  "http://localhost:1420",
+                  "beforeBuildCommand":  "npm run build",
+                  "frontendDist":  "../dist"
+              },
+    "app":  {
+                "windows":  [
+                                {
+                                    "label":  "main",
+                                    "title":  "LD FDPI - Yerel Proxy \u0026 DPI Bypass",
+                                    "width":  400,
+                                    "height":  740,
+                                    "minWidth":  400,
+                                    "minHeight":  740,
+                                    "maxWidth":  400,
+                                    "maxHeight":  740,
+                                    "resizable":  false,
+                                    "maximizable":  false,
+                                    "fullscreen":  false,
+                                    "center":  true,
+                                    "visible":  false,
+                                    "skipTaskbar":  false,
+                                    "devtools":  false,
+                                    "dragDropEnabled":  false
+                                }
+                            ],
+                "security":  {
+                                 "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data:; font-src \u0027self\u0027; connect-src \u0027self\u0027 ipc: http://ipc.localhost; object-src \u0027none\u0027; frame-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027none\u0027; worker-src \u0027none\u0027",
+                                 "freezePrototype":  true
+                             }
+            },
+    "bundle":  {
+                   "active":  true,
+                   "targets":  [
+                                   "nsis"
+                               ],
+                   "icon":  [
+                                "icons/32x32.png",
+                                "icons/128x128.png",
+                                "icons/128x128@2x.png",
+                                "icons/icon.icns",
+                                "icons/icon.ico"
+                            ],
+                   "externalBin":  [
+                                       "binaries/spoofdpi"
+                                   ],
+                   "resources":  {
+                                     "binaries/wintun.dll":  "wintun.dll",
+                                     "licenses/*":  "licenses/"
+                                 },
+                   "windows":  {
+                                   "webviewInstallMode":  {
+                                                              "type":  "embedBootstrapper",
+                                                              "silent":  true
+                                                          },
+                                   "nsis":  {
+                                                "installMode":  "perMachine",
+                                                "languages":  [
+                                                                  "Turkish",
+                                                                  "English"
+                                                              ],
+                                                "displayLanguageSelector":  true,
+                                                "installerHooks":  "nsis/hooks.nsh"
+                                            }
+                               },
+                   "createUpdaterArtifacts":  true
+               },
+    "plugins":  {
+                    "updater":  {
+                                    "endpoints":  [
+                                                      "https://ttmadethat.shop/ld-fdpi/latest.json"
+                                                  ],
+                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBRUY0NDhCODdENDVDNzUKUldSMVhOU0hpMFR2K3JsNjFEVVd6T081THFFcnFjZ21hOXVPUERrL1ZTQlFjM092S0FMVzJLTUgK",
+                                    "windows":  {
+                                                    "installMode":  "passive"
+                                                }
+                                }
+                }
+}

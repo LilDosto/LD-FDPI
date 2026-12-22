@@ -1,0 +1,86 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+# Target dir is a sibling of the project (see scripts/target-dir.js)
+.ld-fdpi-target/
+# The official SpoofDPI sidecar is pinned in the repository so a fresh clone can
+# build without network access; everything else under binaries is ignored.
+src-tauri/binaries/*.exe
+src-tauri/binaries/*.log
+!src-tauri/binaries/spoofdpi-x86_64-pc-windows-gnu.exe
+!src-tauri/binaries/spoofdpi-x86_64-pc-windows-msvc.exe
+!src-tauri/binaries/.gitkeep
+
+# Build outputs (uploaded to Releases instead)
+release/
+*.AppImage
+*.deb
+SHA256SUMS.txt
+version.json
+
+# Logs & OS
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Security & Local Server Scripts (NEVER commit)
+bağlan.bat
+*baglan*.bat
+ba*lan.bat
+*.bat
+publish.ps1
+publish.bat
+release.ps1
+.keys/
+secrets.*
+config.local.*
+
+# Local/private directories & non-project files (never publish)
+deploy/
+site/
+linuxFDPI/
+workflows/
+bypaxdpi-windows-v1.1.0/
+engine-spoofdpi/*.exe
+
+# Secrets and local signing material
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.sig
+.tauri/
+src-tauri/.tauri/
+
+# Local/runtime artifacts
+*.bak
+*.tmp
+*.old
+*.orig
+*.rej
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+*.pyo
+src-tauri/binaries/*.log

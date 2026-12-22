@@ -1,0 +1,11 @@
+{
+    "$schema":  "../gen/schemas/desktop-schema.json",
+    "identifier":  "default",
+    "description":  "LD FDPI minimum capability. No filesystem, shell, process, notification or opener permissions are exposed to the webview; all privileged work runs in Rust custom commands.",
+    "windows":  [
+                    "main"
+                ],
+    "permissions":  [
+                        "updater:default"
+                    ]
+}
