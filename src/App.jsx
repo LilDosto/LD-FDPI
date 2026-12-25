@@ -171,7 +171,7 @@ export default function App() {
   const [engineVersion, setEngineVersion] = useState(`SpoofDPI ${SPOOFDPI_VERSION}`);
   const [localIp, setLocalIp] = useState("127.0.0.1");
   const [isAdmin, setIsAdmin] = useState(false);
-  const [appVersion, setAppVersion] = useState("1.8.26");
+  const [appVersion, setAppVersion] = useState("1.8.27");
   const [updateInfo, setUpdateInfo] = useState(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState(null);

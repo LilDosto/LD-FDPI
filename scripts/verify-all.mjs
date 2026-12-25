@@ -30,7 +30,7 @@ const ROOT = path.resolve(__dirname, "..");
 const BIN_DIR = path.join(ROOT, "src-tauri", "binaries");
 const SIDECAR = path.join(BIN_DIR, "spoofdpi-x86_64-pc-windows-gnu.exe");
 const SIDECAR_SHA256 =
-  "de0bc92c7915891a2c2ef83ca575f8de1d0da08501833eb935ab6f18f02ed781";
+  "bed161af56b33ecbb986149c9839f510a5d7741156a60de2fa35d5fd8b293059";
 const WINTUN_DLL = path.join(BIN_DIR, "wintun.dll");
 const WINTUN_SHA256 =
   "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";
@@ -289,7 +289,10 @@ await runTest("6. PAC betiği Rust ve JS tarafında birebir aynı kuralları kul
     assert.ok(js.includes(token), `JS PAC'inde eksik: ${token}`);
   }
   assert.ok(js.includes("PROXY 192.168.1.42:8080; DIRECT"));
-  assert.ok(rust.includes("PROXY {local_ip}:{proxy_port}; DIRECT"));
+  assert.ok(
+    rust.includes("PROXY {local_ip}:{proxy_port}; DIRECT") ||
+      rust.includes("PROXY {host_repr}:{proxy_port}; DIRECT")
+  );
 });
 
 await runTest("7. Sentinel: yedek yoksa kayıt defterine dokunmuyor", async () => {
@@ -528,13 +531,13 @@ await runTest("18. Ultra-low latency: Smart DoH, TCP_NODELAY, öncelik, LTO", as
   assert.ok(app.includes("setInterval"), "Durum zamanlayıcısı yok");
 });
 
-await runTest("19. Sürüm 1.8.26 tutarlı", async () => {
+await runTest("19. Sürüm 1.8.27 tutarlı", async () => {
   const pkg = JSON.parse(read("package.json"));
   const cargo = read("src-tauri/Cargo.toml");
   const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
-  assert.equal(pkg.version, "1.8.26");
-  assert.equal(conf.version, "1.8.26");
-  assert.match(cargo, /^version = "1\.8\.26"/m);
+  assert.equal(pkg.version, "1.8.27");
+  assert.equal(conf.version, "1.8.27");
+  assert.match(cargo, /^version = "1\.8\.27"/m);
 });
 
 await runTest("20. Yeni logo: app-icon, public logo, favicon ve arayüz", async () => {

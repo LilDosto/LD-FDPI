@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, "..");
 const BIN_DIR = path.join(ROOT, "src-tauri", "binaries");
 
 const VERSION = "1.5.3";
-const SHA256 = "de0bc92c7915891a2c2ef83ca575f8de1d0da08501833eb935ab6f18f02ed781";
+const SHA256 = "bed161af56b33ecbb986149c9839f510a5d7741156a60de2fa35d5fd8b293059";
 const MIN_SIZE = 1_500_000;
 
 const TARGETS = [

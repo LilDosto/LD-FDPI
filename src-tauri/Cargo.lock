@@ -2074,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "ld-fdpi"
-version = "1.8.26"
+version = "1.8.27"
 dependencies = [
  "local-ip-address",
  "native-tls",

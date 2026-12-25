@@ -2326,6 +2326,7 @@ fn get_status(app: AppHandle, state: State<'_, AppState>) -> StatusResponse {
     }
 }
 
+#[allow(dead_code)]
 #[tauri::command]
 async fn get_eduroam_status() -> Result<eduroam::EduroamStatus, String> {
     tauri::async_runtime::spawn_blocking(eduroam::status)
@@ -2333,6 +2334,7 @@ async fn get_eduroam_status() -> Result<eduroam::EduroamStatus, String> {
         .map_err(|e| format!("Eduroam durum görevi çöktü: {e}"))
 }
 
+#[allow(dead_code)]
 #[tauri::command]
 async fn connect_eduroam_wifi() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(eduroam::connect_wifi)
@@ -2340,6 +2342,7 @@ async fn connect_eduroam_wifi() -> Result<String, String> {
         .map_err(|e| format!("Eduroam bağlantı görevi çöktü: {e}"))?
 }
 
+#[allow(dead_code)]
 #[tauri::command]
 fn open_wifi_settings() -> Result<(), String> {
     eduroam::open_wifi_settings()
@@ -2362,10 +2365,7 @@ fn open_data_folder() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        let explorer = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join("explorer.exe");
+        let explorer = engine::windows_binary("explorer.exe")?;
         let mut command = std::process::Command::new(explorer);
         command.arg(path).stdin(std::process::Stdio::null());
         command.creation_flags(0x0800_0000);
@@ -2903,6 +2903,7 @@ fn eduroam_diagnostics_blocking() -> Vec<DiagnosticItem> {
     items
 }
 
+#[allow(dead_code)]
 #[tauri::command]
 async fn run_eduroam_diagnostics() -> Result<Vec<DiagnosticItem>, String> {
     tauri::async_runtime::spawn_blocking(eduroam_diagnostics_blocking)
@@ -3074,6 +3075,7 @@ async fn benchmark_doh_resolvers() -> Result<Vec<engine::ResolverBenchmark>, Str
         .map_err(|e| format!("DoH testi çöktü: {e}"))
 }
 
+#[allow(dead_code)]
 #[tauri::command]
 async fn toggle_lan_sharing(
     state: State<'_, AppState>,
@@ -3939,12 +3941,8 @@ pub fn run() {
             soft_restart_engine,
             verify_connectivity,
             benchmark_doh_resolvers,
-            toggle_lan_sharing,
             emergency_sentinel_restore,
             run_diagnostics,
-            get_eduroam_status,
-            connect_eduroam_wifi,
-            open_wifi_settings,
             open_download_page,
             open_issue_url,
             open_data_folder,
@@ -3957,8 +3955,7 @@ pub fn run() {
             full_network_repair,
             toggle_uwp_loopback,
             build_privacy_issue_report,
-            diagnostics_report,
-            run_eduroam_diagnostics
+            diagnostics_report
         ])
         .build(tauri::generate_context!());
 

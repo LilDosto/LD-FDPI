@@ -18,17 +18,14 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/xvzc/spoofdpi/internal/netutil"
 	"github.com/xvzc/spoofdpi/internal/packet"
+	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/tun"
 )
 
 var StateFile = func() string {
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		if d, err := os.UserCacheDir(); err == nil && d != "" {
-			base = d
-		} else {
-			base = os.TempDir()
-		}
+	base, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil || base == "" {
+		base = `C:\ProgramData`
 	}
 	dir := filepath.Join(base, "LD-FDPI")
 	_ = os.MkdirAll(dir, 0o700)
@@ -36,11 +33,10 @@ var StateFile = func() string {
 }()
 
 func system32Netsh() string {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
+	if sysDir, err := windows.GetSystemDirectory(); err == nil && sysDir != "" {
+		return filepath.Join(sysDir, "netsh.exe")
 	}
-	return filepath.Join(root, "System32", "netsh.exe")
+	return `C:\Windows\System32\netsh.exe`
 }
 
 // createTunDevice loads the verified official wintun.dll next to the binary

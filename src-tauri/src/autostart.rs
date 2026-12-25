@@ -205,22 +205,35 @@ pub fn enable() -> Result<(), String> {
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
 
-    let dir = crate::engine::app_data_dir();
+    // Store the temporary Task Scheduler XML inside admin-protected ProgramData
+    // with `create_new(true)` + unique name to prevent user-writable TOCTOU/symlink races.
+    let dir = crate::engine::program_data_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let xml_path = dir.join("autostart_task.xml");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let xml_path = dir.join(format!("autostart_task_{}_{}.xml", std::process::id(), nanos));
     let xml = task_xml(&exe_str, &working_dir);
     let mut xml_bytes = Vec::with_capacity(2 + xml.len() * 2);
     xml_bytes.extend_from_slice(&[0xFF, 0xFE]);
     for unit in xml.encode_utf16() {
         xml_bytes.extend_from_slice(&unit.to_le_bytes());
     }
-    if std::fs::write(&xml_path, &xml_bytes).is_ok() {
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&xml_path)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, &xml_bytes));
+    if created.is_ok() {
         let xml_path_str = xml_path.to_string_lossy().to_string();
         let res = run_schtasks(&["/Create", "/TN", TASK_NAME, "/XML", &xml_path_str, "/F"]);
         let _ = std::fs::remove_file(&xml_path);
         if res.is_ok() {
             return Ok(());
         }
+    } else {
+        let _ = std::fs::remove_file(&xml_path);
     }
 
     run_schtasks(&[

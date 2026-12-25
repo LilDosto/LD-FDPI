@@ -327,24 +327,14 @@ pub fn connect_wifi() -> Result<String, String> {
 pub fn open_wifi_settings() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        let operation: Vec<u16> = "open\0".encode_utf16().collect();
-        let target: Vec<u16> = "ms-settings:network-wifi\0".encode_utf16().collect();
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                operation.as_ptr(),
-                target.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-            )
-        };
-        if result as isize > 32 {
-            Ok(())
-        } else {
-            Err("Windows Wi-Fi ayarları açılamadı.".to_string())
-        }
+        // Launch via medium-integrity explorer.exe resolved through GetWindowsDirectoryW.
+        let explorer = crate::engine::windows_binary("explorer.exe")?;
+        Command::new(explorer)
+            .arg("ms-settings:network-wifi")
+            .stdin(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "Windows Wi-Fi ayarları açılamadı.".to_string())
     }
     #[cfg(not(target_os = "windows"))]
     {

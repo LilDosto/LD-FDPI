@@ -37,7 +37,7 @@ pub const ENGINE_VERSION: &str = "1.5.3";
 /// SHA-256 of the verified SpoofDPI 1.5.3 + Wintun TUN Windows x64 engine binary.
 /// The sidecar is **never** executed unless the on-disk file matches this pin.
 pub const SIDECAR_SHA256: &str =
-    "de0bc92c7915891a2c2ef83ca575f8de1d0da08501833eb935ab6f18f02ed781";
+    "bed161af56b33ecbb986149c9839f510a5d7741156a60de2fa35d5fd8b293059";
 /// A real SpoofDPI build is multi-MB. Anything smaller is a placeholder and must never be executed.
 pub const MIN_SIDECAR_BYTES: u64 = 1_500_000;
 
@@ -311,6 +311,71 @@ fn windows_system32_dir() -> PathBuf {
 #[cfg(not(target_os = "windows"))]
 fn windows_system32_dir() -> PathBuf {
     PathBuf::from("/usr/bin")
+}
+
+/// Real Windows directory from `GetWindowsDirectoryW` (never `WINDIR` env var).
+#[cfg(target_os = "windows")]
+fn windows_dir() -> PathBuf {
+    use windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW;
+
+    let mut buffer = [0u16; 260];
+    let length = unsafe { GetWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
+    if length > 0 && (length as usize) < buffer.len() {
+        return PathBuf::from(String::from_utf16_lossy(&buffer[..length as usize]));
+    }
+    PathBuf::from("C:\\Windows")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_dir() -> PathBuf {
+    PathBuf::from("/usr/bin")
+}
+
+/// Absolute path to a binary directly inside the Windows directory (e.g. `explorer.exe`).
+pub fn windows_binary(name: &str) -> Result<PathBuf, String> {
+    let path = windows_dir().join(name);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "Windows ikilisi bulunamadı: {} (WINDIR/PATH üzerinden çağrı yapılmaz).",
+            path.display()
+        ))
+    }
+}
+
+/// Admin-protected `C:\ProgramData\LD-FDPI` directory from `SHGetFolderPathW`.
+#[cfg(target_os = "windows")]
+pub fn program_data_dir() -> PathBuf {
+    use windows_sys::Win32::UI::Shell::{SHGetFolderPathW, CSIDL_COMMON_APPDATA};
+
+    let mut buffer = [0u16; 260];
+    let result = unsafe {
+        SHGetFolderPathW(
+            std::ptr::null_mut(),
+            CSIDL_COMMON_APPDATA as i32,
+            std::ptr::null_mut(),
+            0,
+            buffer.as_mut_ptr(),
+        )
+    };
+    let base = if result == 0 {
+        let length = buffer
+            .iter()
+            .position(|value| *value == 0)
+            .unwrap_or(buffer.len());
+        PathBuf::from(String::from_utf16_lossy(&buffer[..length]))
+    } else {
+        PathBuf::from("C:\\ProgramData")
+    };
+    let dir = base.join("LD-FDPI");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn program_data_dir() -> PathBuf {
+    app_data_dir()
 }
 
 pub fn engine_log_path() -> PathBuf {

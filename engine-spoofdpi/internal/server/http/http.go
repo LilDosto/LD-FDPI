@@ -204,8 +204,8 @@ func (p *HTTPProxy) handleNewConnection(ctx context.Context, conn net.Conn) {
 		Port:  dstPort,
 	}
 
-	// Avoid recursively querying self.
-	ok, err := dst.IsValid(&p.listenAddr)
+	// Avoid recursively querying self and block LAN-to-loopback/link-local SSRF.
+	ok, err := dst.IsValidForClient(&p.listenAddr, conn.RemoteAddr())
 	if err != nil || !ok {
 		if err != nil {
 			logger.Debug().Err(err).Msg("error validating dst addrs")

@@ -57,7 +57,7 @@ function Spinner() {
   return <Loader2 className="w-3.5 h-3.5 animate-spin" />;
 }
 
-export default function UpdatePanel({ appVersion = "1.8.26", lang = "tr", ...rest }) {
+export default function UpdatePanel({ appVersion = "1.8.27", lang = "tr", ...rest }) {
   const t = T[lang] || T.tr;
   const [state, setState] = useState("idle");
   const [update, setUpdate] = useState(null);

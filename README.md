@@ -7,7 +7,7 @@
 **Windows 10/11 için 7/24 kesintisiz, hız kayıpsız yerel DPI bypass aracı • 24/7 local proxy, Wintun TUN & DPI bypass desktop app for Windows**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](./LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.8.26-0EA5E9?style=for-the-badge)](https://github.com/LilDosto/LD-FDPI/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.8.27-0EA5E9?style=for-the-badge)](https://github.com/LilDosto/LD-FDPI/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge)](https://github.com/LilDosto/LD-FDPI/releases/latest)
 [![Stack](https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20Rust%20%7C%20Go%20%7C%20React%2018-F97316?style=for-the-badge)](https://v2.tauri.app)
 
@@ -39,10 +39,10 @@
 
 ### Kurulum
 
-1. [Releases](https://github.com/LilDosto/LD-FDPI/releases/latest) sayfasından **`LD-FDPI_1.8.26_x64-setup.exe`** dosyasını indirin ve yönetici olarak çalıştırın (Windows 10 22H2 / Windows 11 x64).
+1. [Releases](https://github.com/LilDosto/LD-FDPI/releases/latest) sayfasından **`LD-FDPI_1.8.27_x64-setup.exe`** dosyasını indirin ve yönetici olarak çalıştırın (Windows 10 22H2 / Windows 11 x64).
 2. İsteğe bağlı SHA-256 doğrulama (`SHA256SUMS.txt` dosyası release ekindedir):
    ```powershell
-   Get-FileHash .\LD-FDPI_1.8.26_x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\LD-FDPI_1.8.27_x64-setup.exe -Algorithm SHA256
    ```
 3. Windows SmartScreen uyarısı normaldir (ücretsiz açık kaynak olduğu için Authenticode sertifikası yoktur; updater paketleri **Minisign** ile imzalıdır).
 4. Zorla kapatma sonrasında sistem proxy'si takılı kalırsa manuel temizleme:
@@ -85,10 +85,10 @@ npm run tauri -- build             # NSIS kurulum paketi
 
 ### Installation
 
-1. Download **`LD-FDPI_1.8.26_x64-setup.exe`** from [Releases](https://github.com/LilDosto/LD-FDPI/releases/latest) and run it as Administrator (Windows 10 22H2 / Windows 11 x64).
+1. Download **`LD-FDPI_1.8.27_x64-setup.exe`** from [Releases](https://github.com/LilDosto/LD-FDPI/releases/latest) and run it as Administrator (Windows 10 22H2 / Windows 11 x64).
 2. Optional integrity check using `SHA256SUMS.txt` attached to the release:
    ```powershell
-   Get-FileHash .\LD-FDPI_1.8.26_x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\LD-FDPI_1.8.27_x64-setup.exe -Algorithm SHA256
    ```
 3. Windows SmartScreen may warn because the open-source binary has no Authenticode certificate; updater payloads are signed with **Minisign**.
 4. Manual recovery if a forced shutdown ever leaves a proxy behind:

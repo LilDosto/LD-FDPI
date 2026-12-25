@@ -53,8 +53,13 @@ pub fn pac_direct_script() -> &'static str {
 }
 
 /// The PAC script served to clients. Kept in one place so the UI preview and the
-/// HTTP response can never drift apart.
-pub fn pac_script(local_ip: &str, proxy_port: u16) -> String {
+/// HTTP response can never drift apart. Takes a validated `IpAddr` so no arbitrary
+/// string can ever be interpolated into the JavaScript payload.
+pub fn pac_script(local_ip: IpAddr, proxy_port: u16) -> String {
+    let host_repr = match local_ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
     format!(
         "function FindProxyForURL(url, host) {{\n  \
          // Fast string/subnet checks only: no dnsResolve/isInNet per request.\n  \
@@ -80,22 +85,18 @@ pub fn pac_script(local_ip: &str, proxy_port: u16) -> String {
              shExpMatch(host, \"*.ac.uk\") || shExpMatch(host, \"eduroam.org\") ||\n      \
              shExpMatch(host, \"*.eduroam.org\")) {{\n    \
              return \"DIRECT\";\n  }}\n  \
-         return \"PROXY {local_ip}:{proxy_port}; DIRECT\";\n}}\n"
+         return \"PROXY {host_repr}:{proxy_port}; DIRECT\";\n}}\n"
     )
 }
 
-fn escape_html(raw: &str) -> String {
-    raw.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 /// Compact mobile-friendly HTML landing page served on `GET /` when QR is scanned.
-pub fn mobile_setup_html(local_ip: &str, proxy_port: u16, pac_port: u16) -> String {
-    let ip_esc = escape_html(local_ip);
-    let pac_url = format!("http://{ip_esc}:{pac_port}/proxy.pac");
-    let manual = format!("{ip_esc}:{proxy_port}");
+pub fn mobile_setup_html(local_ip: IpAddr, proxy_port: u16, pac_port: u16) -> String {
+    let host_repr = match local_ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
+    let pac_url = format!("http://{host_repr}:{pac_port}/proxy.pac");
+    let manual = format!("{host_repr}:{proxy_port}");
     format!(
         "<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -227,12 +228,16 @@ pub async fn start(
         }
     };
 
+    let parsed_ip: IpAddr = local_ip
+        .trim()
+        .parse()
+        .map_err(|_| format!("Geçersiz yerel IP adresi: {local_ip}"))?;
     let running = Arc::new(AtomicBool::new(true));
     let running_task = running.clone();
     let direct_mode = Arc::new(AtomicBool::new(false));
     let direct_task = direct_mode.clone();
-    let script = Arc::new(pac_script(&local_ip, proxy_port));
-    let setup_html = Arc::new(mobile_setup_html(&local_ip, proxy_port, pac_port));
+    let script = Arc::new(pac_script(parsed_ip, proxy_port));
+    let setup_html = Arc::new(mobile_setup_html(parsed_ip, proxy_port, pac_port));
     let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT));
 
     let task = tokio::spawn(async move {
@@ -281,6 +286,8 @@ pub async fn start(
                              Content-Length: {}\r\n\
                              Cache-Control: no-store\r\n\
                              X-Content-Type-Options: nosniff\r\n\
+                             X-Frame-Options: DENY\r\n\
+                             Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n\
                              Connection: close\r\n\
                              \r\n",
                             html.len()
@@ -404,7 +411,8 @@ mod tests {
     fn normalizes_pac_paths_and_html_escapes_setup_page() {
         assert_eq!(normalize_pac_path("http://192.168.1.5:18081/proxy.pac?v=1"), "/proxy.pac");
         assert_eq!(normalize_pac_path("/?foo=bar"), "/");
-        let html = mobile_setup_html("192.168.1.5", 18080, 18081);
+        let ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 5));
+        let html = mobile_setup_html(ip, 18080, 18081);
         assert!(html.contains("http://192.168.1.5:18081/proxy.pac"));
         assert!(html.contains("192.168.1.5:18080"));
     }
@@ -437,6 +445,8 @@ mod tests {
             b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
         );
         assert!(html_res.contains("Content-Type: text/html; charset=utf-8"));
+        assert!(html_res.contains("X-Frame-Options: DENY"));
+        assert!(html_res.contains("Content-Security-Policy:"));
         assert!(html_res.contains("http://192.168.1.10:18081") || html_res.contains("/proxy.pac"));
 
         handle.switch_to_direct();

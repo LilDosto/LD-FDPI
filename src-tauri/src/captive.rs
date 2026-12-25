@@ -224,11 +224,8 @@ fn open_url(url: &str) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        // Launch through the medium-integrity shell, not the elevated process.
-        let explorer = std::env::var_os("WINDIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
-            .join("explorer.exe");
+        // Launch through the medium-integrity shell via GetWindowsDirectoryW (never WINDIR env).
+        let explorer = crate::engine::windows_binary("explorer.exe")?;
         std::process::Command::new(explorer)
             .arg(url)
             .stdin(std::process::Stdio::null())
