@@ -155,8 +155,15 @@ export default function App() {
   const configRef = useRef(null);
   const saveQueue = useRef(Promise.resolve());
   const [status, setStatus] = useState(EMPTY_STATUS);
+  const statusRef = useRef(EMPTY_STATUS);
+  statusRef.current = status;
   const [busy, setBusy] = useState(null);
+  const busyRef = useRef(null);
+  busyRef.current = busy;
   const [restarting, setRestarting] = useState(false);
+  const restartingRef = useRef(false);
+  restartingRef.current = restarting;
+  const lastSeenBackendErrorRef = useRef(null);
   const [connectPhase, setConnectPhase] = useState(null);
   const [lastError, setLastError] = useState(null);
   const [sentinelBanner, setSentinelBanner] = useState(null);
@@ -467,7 +474,16 @@ export default function App() {
             }
           }
         }
-        if (s.lastError) setLastError(s.lastError);
+        if (!busyRef.current && !restartingRef.current) {
+          if (s.lastError) {
+            if (s.lastError !== lastSeenBackendErrorRef.current) {
+              lastSeenBackendErrorRef.current = s.lastError;
+              setLastError(s.lastError);
+            }
+          } else {
+            lastSeenBackendErrorRef.current = null;
+          }
+        }
       } catch {
         /* Rust is busy or reloading; next tick will retry */
       }
@@ -610,17 +626,22 @@ export default function App() {
       }
 
       // Persist succeeded; a restart failure must not roll the saved config back.
-      if (restartIfConnected && status.isConnected) {
+      const liveStatus = statusRef.current;
+      if (restartIfConnected && liveStatus.isConnected && !liveStatus.connecting) {
         setRestarting(true);
         try {
           const restarted = await invokeTauri("soft_restart_engine", {
             config: engineConfigFrom(res.config),
           });
-          setStatus((prev) => ({
-            ...prev,
-            tunActive: Boolean(restarted.tunActive),
-          }));
-          pushLog("SUCCESS", restarted.message || t.log.restart);
+          if (restarted.restarted) {
+            setStatus((prev) => ({
+              ...prev,
+              tunActive: Boolean(restarted.tunActive),
+            }));
+            pushLog("SUCCESS", restarted.message || t.log.restart);
+          } else if (restarted.message) {
+            pushLog("INFO", restarted.message);
+          }
         } catch (error) {
           setLastError(String(error));
           pushLog("ERROR", String(error));
@@ -638,7 +659,15 @@ export default function App() {
 
   const handleConnect = async (overrideConfig = null, options = {}) => {
     const base = overrideConfig || configRef.current || config;
-    if (!base || busy) return;
+    if (
+      !base ||
+      busyRef.current ||
+      restartingRef.current ||
+      statusRef.current.connecting ||
+      statusRef.current.isConnected
+    ) {
+      return;
+    }
     setBusy("connect");
     setLastError(null);
     setConnectWarning(null);
@@ -814,18 +843,11 @@ export default function App() {
       pacPort: 18081,
     };
     try {
-      if (current?.lanSharing || status.pacRunning) {
-        await invokeTauri("toggle_lan_sharing", {
-          enabled: false,
-          proxyPort: current?.proxyPort || 18080,
-          pacPort: current?.pacPort || 18081,
-        }).catch(() => {});
-      }
       if (current?.uwpLoopback) {
         await invokeTauri("toggle_uwp_loopback", { enabled: false }).catch(() => {});
         setUwpMsg(null);
       }
-      await saveConfig(defaults, Boolean(status.isConnected));
+      await saveConfig(defaults, Boolean(statusRef.current.isConnected));
       pushLog("INFO", lang === "tr" ? "Ayarlar varsayılana döndürüldü." : "Settings reset to defaults.");
     } catch (error) {
       setLastError(String(error));
@@ -887,6 +909,7 @@ export default function App() {
   };
 
   const handleGameToggle = async (enabled) => {
+    if (busyRef.current || restartingRef.current || statusRef.current.connecting) return;
     setBusy("mode");
     try {
       await saveConfig({ connectionMode: enabled ? "game" : "normal" }, true);
@@ -969,34 +992,43 @@ export default function App() {
     pushLog("INFO", `${t.settings.isp}: ${lang === "tr" ? found.name : found.nameEn}`);
   };
 
-  const handleToggleUwp = async (enabled) => {
-    if (busy) return;
-    setBusy("uwp");
-    setUwpMsg(null);
-    setLastError(null);
-    try {
-      const res = await invokeTauri("toggle_uwp_loopback", { enabled });
-      const active = Boolean(res.enabled);
-      setConfig((prev) => ({ ...prev, uwpLoopback: active }));
-      configRef.current = configRef.current ? { ...configRef.current, uwpLoopback: active } : configRef.current;
-      const friendly = active
-        ? lang === "tr"
-          ? "Mağaza ve Xbox izni açıldı"
-          : "Store & Xbox access enabled"
-        : lang === "tr"
-        ? "Mağaza ve Xbox izni kapatıldı"
-        : "Store & Xbox access disabled";
-      setUwpMsg({ ok: true, text: friendly });
-      showToast(friendly);
-      pushLog("INFO", res.message || friendly);
-    } catch (error) {
-      const errText = String(error);
-      setUwpMsg({ ok: false, text: errText });
-      setLastError(errText);
-      pushLog("ERROR", errText);
-    } finally {
-      setBusy(null);
+  const handleToggleUwp = (enabled) => {
+    if (busyRef.current || restartingRef.current || statusRef.current.connecting) {
+      return Promise.resolve();
     }
+    const run = async () => {
+      setBusy("uwp");
+      setUwpMsg(null);
+      setLastError(null);
+      try {
+        const res = await invokeTauri("toggle_uwp_loopback", { enabled });
+        const active = Boolean(res.enabled);
+        setConfig((prev) => (prev ? { ...prev, uwpLoopback: active } : prev));
+        configRef.current = configRef.current
+          ? { ...configRef.current, uwpLoopback: active }
+          : configRef.current;
+        const friendly = active
+          ? lang === "tr"
+            ? "Mağaza ve Xbox izni açıldı"
+            : "Store & Xbox access enabled"
+          : lang === "tr"
+          ? "Mağaza ve Xbox izni kapatıldı"
+          : "Store & Xbox access disabled";
+        setUwpMsg({ ok: true, text: friendly });
+        showToast(friendly);
+        pushLog("INFO", res.message || friendly);
+      } catch (error) {
+        const errText = String(error);
+        setUwpMsg({ ok: false, text: errText });
+        setLastError(errText);
+        pushLog("ERROR", errText);
+      } finally {
+        setBusy(null);
+      }
+    };
+    const queued = saveQueue.current.then(run, run);
+    saveQueue.current = queued.catch(() => {});
+    return queued;
   };
 
   const handleRepaired = (report) => {
@@ -1005,8 +1037,14 @@ export default function App() {
     setSentinelBanner(null);
     setConnectWarning(null);
     setVerifyResult(null);
+    setUwpMsg(null);
+    setConfig((prev) => (prev ? { ...prev, uwpLoopback: false, lanSharing: false } : prev));
+    if (configRef.current) {
+      configRef.current = { ...configRef.current, uwpLoopback: false, lanSharing: false };
+    }
     if (report?.success) {
       setLastError(null);
+      lastSeenBackendErrorRef.current = null;
     }
     if (report?.summary) {
       pushLog(report.success ? "SUCCESS" : "WARN", report.summary);
@@ -1575,7 +1613,7 @@ export default function App() {
                       label: t.homeToggles.game,
                       desc: t.homeToggles.gameDesc,
                       checked: config?.connectionMode === "game",
-                      disabled: busy === "mode",
+                      disabled: Boolean(busy) || restarting || connecting,
                       onChange: handleGameToggle,
                     },
                     {
@@ -1584,7 +1622,7 @@ export default function App() {
                       label: t.homeToggles.compat,
                       desc: t.homeToggles.compatDesc,
                       checked: Boolean(config?.quicBlock),
-                      disabled: false,
+                      disabled: Boolean(busy) || restarting || connecting,
                       onChange: (v) => saveConfig({ quicBlock: v, ispProfile: "custom" }, true),
                     },
                     {
@@ -1593,7 +1631,7 @@ export default function App() {
                       label: t.homeToggles.store,
                       desc: t.homeToggles.storeDesc,
                       checked: Boolean(config?.uwpLoopback),
-                      disabled: busy === "uwp",
+                      disabled: Boolean(busy) || restarting || connecting,
                       onChange: handleToggleUwp,
                     },
                   ].map((item) => {

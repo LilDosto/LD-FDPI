@@ -61,11 +61,26 @@ if (args[0] === "test") {
     }
   }
 
-  const depsDir = path.join(debugDir, "deps");
-  if (fs.existsSync(depsDir)) {
-    for (const name of fs.readdirSync(depsDir)) {
+  const candidateDirs = [path.join(debugDir, "deps")];
+  const buildLdDir = path.join(debugDir, "build", "ld-fdpi");
+  if (fs.existsSync(buildLdDir)) {
+    for (const entry of fs.readdirSync(buildLdDir)) {
+      const outDir = path.join(buildLdDir, entry, "out");
+      if (fs.existsSync(outDir)) candidateDirs.push(outDir);
+    }
+  }
+  for (const dir of candidateDirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
       if (/^(ld_fdpi_lib|ld_fdpi|ld-fdpi)-[0-9a-f]+\.exe$/i.test(name)) {
-        fs.writeFileSync(path.join(depsDir, `${name}.manifest`), TEST_MANIFEST, "utf8");
+        const exePath = path.join(dir, name);
+        fs.writeFileSync(path.join(dir, `${name}.manifest`), TEST_MANIFEST, "utf8");
+        const now = new Date();
+        try {
+          fs.utimesSync(exePath, now, now);
+        } catch {
+          /* ignore */
+        }
       }
     }
   }

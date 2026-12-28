@@ -63,6 +63,10 @@ static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 /// repeat slow `HWND_BROADCAST` / BFE / `TRANSITION` waits after `WM_ENDSESSION`.
 static EMERGENCY_CLEANUP_DONE: AtomicBool = AtomicBool::new(false);
 
+/// Ensures `shutdown_all` executes strictly once across `CloseRequested`,
+/// `WindowEvent::Destroyed`, tray `quit`, and `RunEvent::Exit`.
+static SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
+
 /// Lock-free mirror of `Runtime.tun_active` for panic and OS shutdown hooks.
 static TUN_ACTIVE_FLAG: AtomicBool = AtomicBool::new(false);
 
@@ -731,7 +735,10 @@ fn sync_autostart(state: &AppState) -> (bool, Option<String>) {
 fn shutdown_all(app: &AppHandle) {
     SHUTTING_DOWN.store(true, Ordering::SeqCst);
     supervisor::force_disconnected();
-    if EMERGENCY_CLEANUP_DONE.load(Ordering::SeqCst) {
+    if EMERGENCY_CLEANUP_DONE.load(Ordering::SeqCst)
+        || SHUTDOWN_STARTED.swap(true, Ordering::SeqCst)
+    {
+        release_active_instance_mutex();
         return;
     }
     if let Some(state) = app.try_state::<AppState>() {
@@ -802,6 +809,7 @@ fn shutdown_all(app: &AppHandle) {
         #[cfg(target_os = "windows")]
         let _ = wfp_killswitch::disable_fdpi_quic_block();
     }
+    release_active_instance_mutex();
 }
 
 #[cfg(target_os = "windows")]
@@ -1105,8 +1113,9 @@ fn do_start(
     let _transition = transition_guard();
 
     // Clear orphaned sidecars before checking whether the preferred port is free
-    // so an old spoofdpi.exe does not force port drift after a crash/restart.
+    // so an old spoofdpi.exe does not force port drift after a fast close/reopen.
     engine::hunt_zombie_processes();
+    let _ = wait_for_port_release(cfg.proxy_port, false, Duration::from_millis(1500));
 
     let requested_provider = cfg.doh_provider.clone();
     let (mut cfg, auto_selection) = resolve_engine_doh(cfg);
@@ -1209,6 +1218,7 @@ fn do_start(
         }
     }
 
+    let uwp_enabled = lock(&app_config).uwp_loopback;
     if chosen_profile.is_none() {
         for profile in profile_order {
             let profile_cfg = strategy_cfg(&cfg, profile);
@@ -1216,6 +1226,7 @@ fn do_start(
                 &inner,
                 &profile_cfg,
                 true,
+                uwp_enabled,
                 tun_fallback_warning.as_deref(),
             ) {
                 Ok(response) => {
@@ -1245,10 +1256,22 @@ fn do_start(
         let degraded_attempt =
             if cfg.is_game_mode() && !cfg.lan_sharing && is_admin() && wintun::verify_wintun_dll().is_ok() {
                 try_start_tun_connect(&inner, &cfg, false).or_else(|_| {
-                    do_start_proxy_inner(&inner, &cfg, false, tun_fallback_warning.as_deref())
+                    do_start_proxy_inner(
+                        &inner,
+                        &cfg,
+                        false,
+                        uwp_enabled,
+                        tun_fallback_warning.as_deref(),
+                    )
                 })
             } else {
-                do_start_proxy_inner(&inner, &cfg, false, tun_fallback_warning.as_deref())
+                do_start_proxy_inner(
+                    &inner,
+                    &cfg,
+                    false,
+                    uwp_enabled,
+                    tun_fallback_warning.as_deref(),
+                )
             };
         match degraded_attempt {
             Ok(mut response) => {
@@ -1467,6 +1490,7 @@ fn do_start_proxy_inner(
     inner: &Arc<Mutex<Runtime>>,
     cfg: &EngineConfig,
     require_discord: bool,
+    uwp_loopback: bool,
     tun_fallback_warning: Option<&str>,
 ) -> Result<ConnectResponse, String> {
     // Any early return after this point must leave Windows without a dead
@@ -1571,7 +1595,7 @@ fn do_start_proxy_inner(
         }
     };
 
-    if is_admin() && config::AppConfig::load().uwp_loopback {
+    if is_admin() && uwp_loopback {
         let _ = uwp::ensure_scoped_exemptions_synced();
     }
 
@@ -1700,7 +1724,21 @@ fn do_start_proxy_inner(
     })
 }
 
+fn wait_for_supervisor_idle(timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while supervisor::current() == supervisor::NetMode::Transitioning && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(80));
+    }
+}
+
 fn do_stop(inner: Arc<Mutex<Runtime>>) -> Result<DisconnectResponse, String> {
+    // Publish disconnect intent immediately so any in-flight startup cancels early.
+    {
+        let mut rt = lock(&inner);
+        rt.desired_connected = false;
+        rt.last_error = None;
+    }
+    wait_for_supervisor_idle(Duration::from_millis(2500));
     let mode_guard = supervisor::begin(supervisor::NetMode::Disconnected, true)?;
     let _transition = transition_guard();
 
@@ -1713,6 +1751,7 @@ fn do_stop(inner: Arc<Mutex<Runtime>>) -> Result<DisconnectResponse, String> {
         rt.desired_connected = false;
         rt.degraded = false;
         rt.tun_active = false;
+        rt.last_error = None;
         set_tun_active_flag(false);
         rt.winhttp_applied = false;
         (
@@ -1782,6 +1821,19 @@ fn do_restart(
     cfg: EngineConfig,
     lan_allowed: bool,
 ) -> Result<SoftRestartResponse, String> {
+    // Wait briefly if boot auto-connect or another quick-toggle is finishing.
+    wait_for_supervisor_idle(Duration::from_secs(3));
+    if !lock(&inner).connected {
+        return Ok(SoftRestartResponse {
+            restarted: false,
+            tun_active: false,
+            latency_ms: 0,
+            cli_args: Vec::new(),
+            doh_provider: cfg.doh_provider,
+            doh_latency_ms: 0,
+            message: "Ayarlar kaydedildi; bir sonraki bağlantıda uygulanacak.".to_string(),
+        });
+    }
     let mode_guard = supervisor::begin(supervisor::NetMode::DpiActive, true)?;
     let _transition = transition_guard();
 
@@ -2659,22 +2711,28 @@ async fn toggle_uwp_loopback(
         let count = if enabled {
             if !is_admin() {
                 return Err(
-                    "UWP/Mağaza loopback muafiyeti için yönetici yetkisi gerekir.".to_string(),
+                    "Mağaza ve Xbox izni için yönetici yetkisi gerekir.".to_string(),
                 );
             }
-            uwp::enable_scoped_exemptions()?
+            uwp::enable_scoped_exemptions().unwrap_or(0)
         } else {
-            uwp::revert_scoped_exemptions()?
+            uwp::revert_scoped_exemptions().unwrap_or(0)
         };
 
-        if let Ok(mut cfg) = app_config.lock() {
+        {
+            let mut cfg = lock(&app_config);
             cfg.uwp_loopback = enabled;
             cfg.lan_sharing = pac_running.load(Ordering::SeqCst);
             let _ = cfg.save();
         }
 
         let message = if enabled {
-            format!("{count} Microsoft Store / Roblox UWP paketi için dar kapsamlı loopback izni verildi.")
+            if count > 0 {
+                format!("{count} Microsoft Store / Xbox / Roblox paketi için dar kapsamlı loopback izni verildi.")
+            } else {
+                "Mağaza ve Xbox izni açıldı (yeni kurulan paketler bağlantıda otomatik eklenir)."
+                    .to_string()
+            }
         } else {
             format!("{count} UWP loopback izni geri alındı.")
         };
@@ -3553,6 +3611,20 @@ fn acquire_active_instance_mutex() {
 fn acquire_active_instance_mutex() {}
 
 #[cfg(target_os = "windows")]
+fn release_active_instance_mutex() {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    let raw = ACTIVE_INSTANCE_LOCK.swap(0, Ordering::SeqCst);
+    if raw != 0 {
+        unsafe {
+            let _ = CloseHandle(raw as HANDLE);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn release_active_instance_mutex() {}
+
+#[cfg(target_os = "windows")]
 fn is_active_instance_running() -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
     use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
@@ -4261,5 +4333,45 @@ pub fn self_test() -> i32 {
         0
     } else {
         1
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn active_instance_mutex_acquire_and_release_roundtrip() {
+        release_active_instance_mutex();
+        acquire_active_instance_mutex();
+        #[cfg(target_os = "windows")]
+        assert!(is_active_instance_running());
+        release_active_instance_mutex();
+        // Calling release a second time must be a safe no-op.
+        release_active_instance_mutex();
+        assert_eq!(ACTIVE_INSTANCE_LOCK.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn supervisor_mode_guard_rolls_back_on_drop_and_commits_cleanly() {
+        supervisor::force_disconnected();
+        {
+            let Ok(_guard) = supervisor::begin(supervisor::NetMode::DpiActive, true) else {
+                panic!("begin should succeed from Disconnected");
+            };
+            assert_eq!(supervisor::current(), supervisor::NetMode::Transitioning);
+            // Concurrent transition while in-flight must be rejected cleanly.
+            assert!(supervisor::begin(supervisor::NetMode::DpiActive, true).is_err());
+        }
+        // Uncommitted guard drops back to Disconnected so retries never deadlock.
+        assert_eq!(supervisor::current(), supervisor::NetMode::Disconnected);
+
+        let Ok(guard) = supervisor::begin(supervisor::NetMode::DpiActive, true) else {
+            panic!("retry after rollback must succeed");
+        };
+        guard.commit();
+        assert_eq!(supervisor::current(), supervisor::NetMode::DpiActive);
+        supervisor::force_disconnected();
+        assert_eq!(supervisor::current(), supervisor::NetMode::Disconnected);
     }
 }
