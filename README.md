@@ -132,3 +132,9 @@ LD-FDPI/
 - [Gizlilik Politikası / Privacy Policy](./PRIVACY.md)
 - [Katkı Rehberi / Contributing](./CONTRIBUTING.md)
 - [Lisans / License](./LICENSE) (MIT)
+
+---
+
+## Other Projects by LilDosto
+
+- **[Velavox](https://github.com/LilDosto/Velavox)** — Lightweight, end-to-end encrypted desktop voice, video & chat app built with Rust + Tauri v2 (Zero Electron, 60 FPS screen share, Double Ratchet v3 & OpenMLS). [Website](https://ttmadethat.shop/velavox/) · [Releases](https://github.com/LilDosto/Velavox/releases/latest)
