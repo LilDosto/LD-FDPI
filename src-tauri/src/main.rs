@@ -6,7 +6,7 @@ fn main() {
     ld_fdpi_lib::install_panic_hook_public();
 
     // The NSIS uninstaller/installer calls `ld-fdpi.exe --restore-only` while the app is
-    // being upgraded or removed; it must run before the Tauri single-instance plugin.
+    // being upgraded or removed; it must run before single-instance mutex acquisition.
     if std::env::args().any(|a| a == "--restore-only") {
         std::process::exit(ld_fdpi_lib::restore_only());
     }

@@ -62,9 +62,9 @@
   Pop $0
 
   DetailPrint "LD FDPI: Eski surum kalintilari temizleniyor..."
-  nsExec::ExecToLog '"$SYSDIR\sc.exe" stop "AmneziaWGTunnel$ld-fdpi"'
+  nsExec::ExecToLog '"$SYSDIR\sc.exe" stop "AmneziaWGTunnel$$ld-fdpi"'
   Pop $0
-  nsExec::ExecToLog '"$SYSDIR\sc.exe" delete "AmneziaWGTunnel$ld-fdpi"'
+  nsExec::ExecToLog '"$SYSDIR\sc.exe" delete "AmneziaWGTunnel$$ld-fdpi"'
   Pop $0
   Delete "$LOCALAPPDATA\LD-FDPI\ld-fdpi.conf"
 

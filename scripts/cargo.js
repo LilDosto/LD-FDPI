@@ -1,21 +1,27 @@
 /**
  * `npm run check:rust <args>` / `node scripts/cargo.js test --lib` wrapper.
- * Runs Cargo inside src-tauri with a space-free CARGO_TARGET_DIR.
+ * Runs Cargo inside src-tauri with a space-free CARGO_TARGET_DIR and
+ * precompiled GPUI D3D11 shaders (`GPUI_SHADERS_DIR`).
  *
  * When invoked with `test`, builds test executables with `--no-run`, attaches a
  * side-by-side `.manifest` declaring ComCtl32 v6 (`TaskDialogIndirect`) +
- * `asInvoker`, prepends `target/debug` to PATH (`WebView2Loader.dll`), and
- * then executes `cargo test`.
+ * `asInvoker`, and then executes `cargo test`.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { ensureGpuiShaders } from "./ensure-gpui-shaders.mjs";
 import { ROOT, resolveTargetDir } from "./target-dir.js";
 
 const cargo = process.env.CARGO || "cargo";
 const targetDir = resolveTargetDir();
+const shadersDir = ensureGpuiShaders();
 const args = process.argv.slice(2);
-const env = { ...process.env, CARGO_TARGET_DIR: targetDir };
+const env = {
+  ...process.env,
+  CARGO_TARGET_DIR: targetDir,
+  GPUI_SHADERS_DIR: shadersDir,
+};
 
 const TEST_MANIFEST = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">

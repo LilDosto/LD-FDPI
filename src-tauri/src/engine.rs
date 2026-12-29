@@ -37,7 +37,7 @@ pub const ENGINE_VERSION: &str = "1.5.3";
 /// SHA-256 of the verified SpoofDPI 1.5.3 + Wintun TUN Windows x64 engine binary.
 /// The sidecar is **never** executed unless the on-disk file matches this pin.
 pub const SIDECAR_SHA256: &str =
-    "bed161af56b33ecbb986149c9839f510a5d7741156a60de2fa35d5fd8b293059";
+    "ead0e27037b4ff0c2b3132173e17b8016572f4f8e09be1a9d84c1efef221b928";
 /// A real SpoofDPI build is multi-MB. Anything smaller is a placeholder and must never be executed.
 pub const MIN_SIDECAR_BYTES: u64 = 1_500_000;
 

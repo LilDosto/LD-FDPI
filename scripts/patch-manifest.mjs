@@ -63,7 +63,10 @@ export async function patchManifest() {
   }
 
   const before = fs.readFileSync(exe);
-  if (before.includes(Buffer.from("asInvoker"))) {
+  if (
+    !before.includes(Buffer.from("requireAdministrator")) ||
+    before.includes(Buffer.from("asInvoker"))
+  ) {
     const rcedit = await ensureRcedit();
     const ico = path.join(ROOT, "src-tauri", "icons", "icon.ico");
     const rceditArgs = [exe, "--application-manifest", manifest];

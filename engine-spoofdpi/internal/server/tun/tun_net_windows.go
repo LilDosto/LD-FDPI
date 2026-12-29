@@ -6,6 +6,7 @@
 package tun
 
 import (
+	"encoding/binary"
 	"fmt"
 	"net"
 	"os"
@@ -81,6 +82,20 @@ func (n *tunSystemNetworkWindows) FIBID() int {
 	return 1
 }
 
+// Winsock2 ws2ipdef.h constants (not exported by golang.org/x/sys/windows).
+const (
+	ipUnicastIf   = 31 // IP_UNICAST_IF (expects network byte order interface index)
+	ipv6UnicastIf = 31 // IPV6_UNICAST_IF (expects host byte order interface index)
+)
+
+// ipv4UnicastIfValue converts a Windows interface index to network byte order
+// (big-endian uint32 stored in host int), as required by Winsock2 IP_UNICAST_IF.
+func ipv4UnicastIfValue(ifIndex int) int {
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], uint32(ifIndex))
+	return int(binary.NativeEndian.Uint32(b[:]))
+}
+
 func (n *tunSystemNetworkWindows) BindDialer(
 	dialer *net.Dialer,
 	network string,
@@ -124,6 +139,45 @@ func (n *tunSystemNetworkWindows) BindDialer(
 		dialer.LocalAddr = &net.UDPAddr{IP: sourceIP}
 	} else {
 		dialer.LocalAddr = &net.IPAddr{IP: sourceIP}
+	}
+
+	// Windows uses a weak host model: LocalAddr alone does NOT bypass the
+	// 0.0.0.0/1 and 128.0.0.0/1 TUN routes. Pin the socket to the physical
+	// interface via IP_UNICAST_IF / IPV6_UNICAST_IF so DoH and outbound TCP/UDP
+	// never loop back into LD-TUN.
+	ifIndex := iface.Index
+	if ifIndex > 0 {
+		prevControl := dialer.Control
+		isV4 := targetIP.To4() != nil || strings.HasSuffix(network, "4")
+		dialer.Control = func(netName, address string, c syscall.RawConn) error {
+			if prevControl != nil {
+				if err := prevControl(netName, address, c); err != nil {
+					return err
+				}
+			}
+			var sockErr error
+			ctrlErr := c.Control(func(fd uintptr) {
+				if isV4 {
+					sockErr = windows.SetsockoptInt(
+						windows.Handle(fd),
+						windows.IPPROTO_IP,
+						ipUnicastIf,
+						ipv4UnicastIfValue(ifIndex),
+					)
+				} else {
+					sockErr = windows.SetsockoptInt(
+						windows.Handle(fd),
+						windows.IPPROTO_IPV6,
+						ipv6UnicastIf,
+						ifIndex,
+					)
+				}
+			})
+			if ctrlErr != nil {
+				return ctrlErr
+			}
+			return sockErr
+		}
 	}
 
 	return nil
