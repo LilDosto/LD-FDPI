@@ -48,8 +48,59 @@ pub fn is_window_visible() -> bool {
 pub fn set_main_hwnd(hwnd: isize) {
     if hwnd != 0 {
         MAIN_HWND.store(hwnd, Ordering::SeqCst);
+        apply_window_chrome(hwnd);
     }
 }
+
+/// Fuses the native Windows 11/10 titlebar with the `#0B1220` app canvas using
+/// `DwmSetWindowAttribute` (`DWMWA_USE_IMMERSIVE_DARK_MODE`, `DWMWA_CAPTION_COLOR`,
+/// `DWMWA_TEXT_COLOR`, `DWMWA_BORDER_COLOR`). Non-zero HRESULTs on older Windows
+/// builds are safely ignored.
+#[cfg(target_os = "windows")]
+pub fn apply_window_chrome(hwnd: isize) {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+        DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+    };
+
+    let h = hwnd as _;
+    let dark: u32 = 1;
+    // Win32 COLORREF uses 0x00BBGGRR byte order.
+    let caption_rgb: u32 = 0x0020_120B; // #0B1220
+    let text_rgb: u32 = 0x00F9_F5F1; // #F1F5F9
+    let border_rgb: u32 = 0x003B_291E; // #1E293B
+    let sz = std::mem::size_of::<u32>() as u32;
+
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            (&dark as *const u32).cast(),
+            sz,
+        );
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_CAPTION_COLOR as u32,
+            (&caption_rgb as *const u32).cast(),
+            sz,
+        );
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_TEXT_COLOR as u32,
+            (&text_rgb as *const u32).cast(),
+            sz,
+        );
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_BORDER_COLOR as u32,
+            (&border_rgb as *const u32).cast(),
+            sz,
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn apply_window_chrome(_hwnd: isize) {}
 
 pub fn set_ui_lang_en(en: bool) {
     UI_LANG_EN.store(en, Ordering::SeqCst);

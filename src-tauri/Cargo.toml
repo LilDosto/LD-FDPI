@@ -1,6 +1,6 @@
 [package]
 name = "ld-fdpi"
-version = "2.0.0"
+version = "2.0.1"
 description = "LD FDPI - Zor aglar icin yerel proxy, Wintun TUN ve DPI bypass araci (Pure Rust, GPUI, SpoofDPI 1.5.3)"
 authors = ["LD FDPI Team"]
 license = "MIT"
@@ -39,6 +39,7 @@ raw-window-handle = "0.6"
 winreg = "0.52"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Networking_WinInet",
   "Win32_Security_Cryptography",

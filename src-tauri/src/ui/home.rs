@@ -1,18 +1,20 @@
-//! Home view: centered Hero Orb, 3-row quick toggle card, equal-width Test + Repair buttons.
+//! Home view: atmospheric ambient glow, 3-layer architectural Hero Orb,
+//! elevated 3-row quick toggle card, equalized matte Test + Repair buttons.
+
+use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px, rgba,
+    Animation, AnimationExt, AnyElement, BoxShadow, Context, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, div, pulsating_between, px, rgb, rgba,
 };
-use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::switch::Switch;
-use gpui_component::Disableable;
 use gpui_kit_assets::IconName;
 
+use super::components::{hairline, icon_badge, matte_button, modern_switch, surface_card, ui_icon};
 use super::i18n::{self, Lang};
 use super::theme;
-use super::{LdFdpiApp, SettingsTab, Tab, ui_icon};
+use super::{LdFdpiApp, SettingsTab, Tab};
 
 pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> AnyElement {
     let t = i18n::copy(lang);
@@ -21,44 +23,77 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
     let cfg = &snap.config;
     let connected = status.is_connected;
     let connecting = status.connecting || app.connecting_ui;
+    let has_error = status.last_error.as_deref().is_some_and(|s| !s.is_empty());
     let busy = app.in_flight_action || connecting;
 
-    let (orb_border, orb_ring, orb_bg, orb_icon, orb_icon_color, orb_label, orb_label_color) =
-        if connecting {
-            (
-                theme::amber_border(),
-                gpui::Hsla::from(rgba(0xF59E0B18)),
-                theme::amber_bg(),
-                IconName::RefreshCw,
-                theme::amber_text(),
-                if cfg.auto_connect && !app.manual_connect_started {
-                    t.status_auto_connecting
-                } else {
-                    t.status_connecting
-                },
-                theme::amber_text(),
-            )
-        } else if connected {
-            (
-                theme::emerald_border(),
-                gpui::Hsla::from(rgba(0x10B9811A)),
-                theme::emerald_bg(),
-                IconName::ShieldCheck,
-                theme::emerald_text(),
-                t.action_disconnect,
-                theme::emerald_text(),
-            )
-        } else {
-            (
-                theme::border_strong(),
-                gpui::Hsla::from(rgba(0x22D3EE0D)),
-                theme::bg_card(),
-                IconName::Power,
-                theme::cyan(),
-                t.action_connect,
-                theme::text_primary(),
-            )
-        };
+    let (
+        ambient_color,
+        outer_ring_border,
+        orb_border,
+        orb_hover_border,
+        orb_bg,
+        orb_glow,
+        orb_icon,
+        orb_icon_color,
+        orb_label,
+        orb_label_color,
+    ): (Hsla, Hsla, Hsla, Hsla, Hsla, Hsla, IconName, Hsla, &'static str, Hsla) = if connecting {
+        (
+            rgba(0xF59E0B1A).into(),
+            rgba(0xF59E0B55).into(),
+            rgba(0xFBBF2488).into(),
+            rgba(0xFDE68AAA).into(),
+            rgb(0x16171F).into(),
+            rgba(0xF59E0B33).into(),
+            IconName::RefreshCw,
+            theme::amber_text(),
+            if cfg.auto_connect && !app.manual_connect_started {
+                t.status_auto_connecting
+            } else {
+                t.status_connecting
+            },
+            theme::amber_text(),
+        )
+    } else if connected {
+        (
+            rgba(0x10B9811A).into(),
+            rgba(0x10B98159).into(),
+            rgba(0x34D3998C).into(),
+            rgba(0x6EE7B7BF).into(),
+            rgb(0x0D1E22).into(),
+            rgba(0x10B98133).into(),
+            IconName::ShieldCheck,
+            theme::emerald_text(),
+            t.action_disconnect,
+            theme::emerald_text(),
+        )
+    } else if has_error {
+        (
+            rgba(0xF43F5E16).into(),
+            rgba(0xF43F5E40).into(),
+            rgba(0xFB718566).into(),
+            rgba(0xFDA4AF99).into(),
+            rgb(0x161322).into(),
+            rgba(0xF43F5E24).into(),
+            IconName::Power,
+            theme::rose_text(),
+            t.action_connect,
+            theme::text_primary(),
+        )
+    } else {
+        (
+            rgba(0x38BDF812).into(),
+            rgba(0x38BDF82E).into(),
+            rgba(0xFFFFFF24).into(),
+            rgba(0x38BDF870).into(),
+            rgb(0x101A2E).into(),
+            rgba(0x38BDF81C).into(),
+            IconName::Power,
+            theme::sky(),
+            t.action_connect,
+            theme::text_primary(),
+        )
+    };
 
     let status_title = if connecting {
         t.status_connecting
@@ -74,6 +109,126 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         t.hero_disconnected_sub
     };
 
+    // Layer 1: Wide soft ambient glow behind the orb
+    let ambient_layer = div()
+        .absolute()
+        .w(px(196.))
+        .h(px(196.))
+        .rounded_full()
+        .bg(rgba(0x00000000))
+        .shadow(vec![
+            BoxShadow::new(px(0.), px(0.), ambient_color)
+                .blur_radius(px(72.))
+                .spread_radius(px(18.)),
+        ]);
+
+    // Layer 2: Outer breathing architectural ring
+    let base_outer_ring = div()
+        .w(px(178.))
+        .h(px(178.))
+        .rounded_full()
+        .border_1()
+        .border_color(outer_ring_border)
+        .bg(rgba(0xFFFFFF03));
+
+    let outer_ring: AnyElement = if connecting {
+        base_outer_ring
+            .with_animation(
+                "orb-ring-connecting",
+                Animation::new(Duration::from_millis(1000))
+                    .repeat()
+                    .with_easing(pulsating_between(0.28, 1.0)),
+                |el, delta| el.opacity(delta),
+            )
+            .into_any_element()
+    } else if connected {
+        base_outer_ring
+            .with_animation(
+                "orb-ring-connected",
+                Animation::new(Duration::from_millis(2800))
+                    .repeat()
+                    .with_easing(pulsating_between(0.38, 1.0)),
+                |el, delta| el.opacity(delta),
+            )
+            .into_any_element()
+    } else {
+        base_outer_ring.into_any_element()
+    };
+
+    // Layer 3: Middle matte/glass housing + inner icon & crisp typography
+    let orb_core = div()
+        .id("hero-orb")
+        .absolute()
+        .w(px(148.))
+        .h(px(148.))
+        .rounded_full()
+        .bg(orb_bg)
+        .border_2()
+        .border_color(orb_border)
+        .shadow(vec![
+            // Subtle glass top highlight
+            BoxShadow::new(px(0.), px(1.), rgba(0xFFFFFF1C).into())
+                .blur_radius(px(1.))
+                .inset(),
+            // Soft inner bottom depth
+            BoxShadow::new(px(0.), px(-4.), rgba(0x00000044).into())
+                .blur_radius(px(12.))
+                .inset(),
+            // Colored aura
+            BoxShadow::new(px(0.), px(0.), orb_glow)
+                .blur_radius(px(28.))
+                .spread_radius(px(2.)),
+            // Grounding drop shadow
+            BoxShadow::new(px(0.), px(12.), rgba(0x02061288).into())
+                .blur_radius(px(28.))
+                .spread_radius(px(-6.)),
+        ])
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2p5()
+        .when(!busy, |el| {
+            el.cursor_pointer()
+                .hover(move |s| s.border_color(orb_hover_border).bg(rgb(0x132238)))
+                .active(|s| s.mt(px(1.)).opacity(0.92))
+                .on_click(cx.listener(|this, _ev, _window, cx| {
+                    this.toggle_connection(cx);
+                }))
+        })
+        .child(
+            div()
+                .w(px(124.))
+                .h(px(124.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(0xFFFFFF0D))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(ui_icon(orb_icon, 36., orb_icon_color))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(orb_label_color)
+                        .child(SharedString::from(orb_label)),
+                ),
+        );
+
+    let orb_stack = div()
+        .relative()
+        .w(px(200.))
+        .h(px(200.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(ambient_layer)
+        .child(outer_ring)
+        .child(orb_core);
+
     let game_mode = cfg.connection_mode == "game";
     let compat_mode = cfg.quic_block;
     let store_mode = cfg.uwp_loopback;
@@ -88,57 +243,13 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         None
     };
 
-    let orb = div()
-        .id("hero-orb")
-        .w(px(164.))
-        .h(px(164.))
-        .rounded_full()
-        .bg(orb_ring)
-        .border_1()
-        .border_color(rgba(0xFFFFFF0A))
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .when(!busy, |el| el.hover(|s| s.opacity(0.92)))
-        .on_click(cx.listener(|this, _ev, _window, cx| {
-            this.toggle_connection(cx);
-        }))
-        .child(
-            div()
-                .w(px(140.))
-                .h(px(140.))
-                .rounded_full()
-                .bg(orb_bg)
-                .border_2()
-                .border_color(orb_border)
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .child(ui_icon(orb_icon, 36., orb_icon_color))
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(orb_label_color)
-                        .child(SharedString::from(orb_label)),
-                ),
-        );
-
-    let toggle_card = div()
-        .w_full()
-        .rounded_xl()
-        .bg(theme::bg_card())
-        .border_1()
-        .border_color(theme::border_subtle())
-        .overflow_hidden()
-        .flex()
-        .flex_col()
+    let toggle_card = surface_card()
         .child(home_toggle_row(
             "home-toggle-game",
             IconName::Gamepad2,
+            theme::emerald(),
+            theme::emerald_bg(),
+            theme::emerald_border(),
             t.toggle_game,
             t.toggle_game_desc,
             game_badge,
@@ -148,10 +259,13 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                 this.set_game_mode(*checked, cx);
             }),
         ))
-        .child(div().h(px(1.)).w_full().bg(theme::border_subtle()))
+        .child(hairline())
         .child(home_toggle_row(
             "home-toggle-compat",
             IconName::Globe,
+            theme::sky(),
+            theme::sky_pill_bg(),
+            theme::sky_pill_border(),
             t.toggle_compat,
             t.toggle_compat_desc,
             None,
@@ -161,10 +275,13 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                 this.set_compat_mode(*checked, cx);
             }),
         ))
-        .child(div().h(px(1.)).w_full().bg(theme::border_subtle()))
+        .child(hairline())
         .child(home_toggle_row(
             "home-toggle-store",
             IconName::Store,
+            theme::cyan(),
+            theme::cyan_bg(),
+            theme::cyan_border(),
             t.toggle_store,
             t.toggle_store_desc,
             None,
@@ -175,38 +292,32 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
             }),
         ));
 
+    // Equalized matte buttons — only icon tint differs
     let action_row = div()
         .w_full()
         .flex()
         .flex_row()
         .gap_2()
-        .child(
-            div().flex_1().child(
-                Button::new("home-btn-test")
-                    .w_full()
-                    .outline()
-                    .icon(ui_icon(IconName::Activity, 15., theme::cyan()))
-                    .label(t.action_test)
-                    .disabled(app.verify_busy)
-                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                        this.run_verify_connectivity(cx);
-                    })),
-            ),
-        )
-        .child(
-            div().flex_1().child(
-                Button::new("home-btn-repair")
-                    .w_full()
-                    .secondary()
-                    .icon(ui_icon(IconName::Wrench, 15., theme::emerald_text()))
-                    .label(t.action_repair_short)
-                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                        this.active_tab = Tab::Settings;
-                        this.settings_tab = SettingsTab::Repair;
-                        cx.notify();
-                    })),
-            ),
-        );
+        .child(div().flex_1().child(matte_button(
+            "home-btn-test",
+            Some((IconName::Activity, theme::cyan())),
+            t.action_test,
+            app.verify_busy,
+            cx.listener(|this, _ev, _window, cx| {
+                this.run_verify_connectivity(cx);
+            }),
+        )))
+        .child(div().flex_1().child(matte_button(
+            "home-btn-repair",
+            Some((IconName::Wrench, theme::amber_text())),
+            t.action_repair_short,
+            false,
+            cx.listener(|this, _ev, _window, cx| {
+                this.active_tab = Tab::Settings;
+                this.settings_tab = SettingsTab::Repair;
+                cx.notify();
+            }),
+        )));
 
     div()
         .size_full()
@@ -223,8 +334,8 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .gap_3()
-                .child(orb)
+                .gap_2()
+                .child(orb_stack)
                 .child(
                     div()
                         .flex()
@@ -233,8 +344,8 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                         .gap_1()
                         .child(
                             div()
-                                .text_xl()
-                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_size(px(21.))
+                                .font_weight(FontWeight::BOLD)
                                 .text_color(theme::text_primary())
                                 .child(SharedString::from(status_title)),
                         )
@@ -263,23 +374,20 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
 fn home_toggle_row(
     id: &'static str,
     icon: IconName,
+    accent: Hsla,
+    accent_bg: Hsla,
+    accent_border: Hsla,
     title: &'static str,
     desc: &'static str,
     badge: Option<(&'static str, bool)>,
     checked: bool,
     disabled: bool,
-    on_click: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> gpui::Div {
-    let icon_color = if checked {
-        theme::cyan()
-    } else {
-        theme::text_muted()
-    };
-
+    on_toggle: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
     let mut title_row = div().flex().flex_row().items_center().gap_1p5().child(
         div()
-            .text_sm()
-            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme::text_primary())
             .truncate()
             .child(SharedString::from(title)),
@@ -294,25 +402,26 @@ fn home_toggle_row(
                 .border_color(if is_emerald {
                     theme::emerald_border()
                 } else {
-                    theme::cyan_border()
+                    theme::sky_pill_border()
                 })
                 .bg(if is_emerald {
                     theme::emerald_bg()
                 } else {
-                    theme::cyan_bg()
+                    theme::sky_pill_bg()
                 })
                 .text_color(if is_emerald {
                     theme::emerald_text()
                 } else {
-                    theme::cyan()
+                    theme::sky()
                 })
-                .text_size(px(10.))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_size(px(9.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(badge_text)),
         );
     }
 
     div()
+        .id(SharedString::from(format!("row-{id}")))
         .w_full()
         .px_3()
         .py_2p5()
@@ -321,6 +430,7 @@ fn home_toggle_row(
         .items_center()
         .justify_between()
         .gap_2p5()
+        .hover(|s| s.bg(theme::bg_row_hover()))
         .child(
             div()
                 .flex_1()
@@ -329,27 +439,26 @@ fn home_toggle_row(
                 .flex_row()
                 .items_center()
                 .gap_2p5()
-                .child(
-                    div()
-                        .w(px(30.))
-                        .h(px(30.))
-                        .rounded_lg()
-                        .bg(if checked {
-                            theme::cyan_bg()
-                        } else {
-                            theme::bg_elevated()
-                        })
-                        .border_1()
-                        .border_color(if checked {
-                            theme::cyan_border()
-                        } else {
-                            theme::border_subtle()
-                        })
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(ui_icon(icon, 16., icon_color)),
-                )
+                .child(icon_badge(
+                    icon,
+                    32.,
+                    16.,
+                    if checked {
+                        accent_bg
+                    } else {
+                        theme::bg_surface()
+                    },
+                    if checked {
+                        accent_border
+                    } else {
+                        theme::border_subtle()
+                    },
+                    if checked {
+                        accent
+                    } else {
+                        theme::text_muted()
+                    },
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -367,10 +476,5 @@ fn home_toggle_row(
                         ),
                 ),
         )
-        .child(
-            Switch::new(id)
-                .checked(checked)
-                .disabled(disabled)
-                .on_click(on_click),
-        )
+        .child(modern_switch(id, checked, disabled, on_toggle))
 }

@@ -1,6 +1,7 @@
-//! Pure-Rust GPUI + `gpui-component` UI shell for LD FDPI v2.0.0.
+//! Pure-Rust GPUI + `gpui-component` UI shell for LD FDPI v2.0.1.
 
 pub mod about;
+pub mod components;
 pub mod home;
 pub mod i18n;
 pub mod logs;
@@ -14,12 +15,11 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    App, AppContext, Bounds, BoxShadow, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgba, size,
 };
-use gpui_component::Icon;
-use gpui_component::input::InputState;
+use gpui_component::input::{InputState, TextareaState};
 use gpui_kit_assets::{AllAssets, IconName};
 
 use crate::auto_bypass;
@@ -31,6 +31,8 @@ use crate::engine;
 use crate::platform::{self, PlatformEvent};
 use crate::updater::{self, AvailableUpdate};
 
+pub use components::ui_icon;
+use components::{ld_monogram};
 use i18n::{Lang, find_isp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,14 +67,6 @@ pub enum UpdateState {
     Available(AvailableUpdate),
     Downloading(u8),
     Error(String),
-}
-
-pub fn ui_icon(icon: IconName, sz: f32, color: gpui::Hsla) -> Icon {
-    Icon::default()
-        .path(icon.path())
-        .w(px(sz))
-        .h(px(sz))
-        .text_color(color)
 }
 
 pub struct LdFdpiApp {
@@ -112,7 +106,7 @@ pub struct LdFdpiApp {
     pub settings_search: Entity<InputState>,
     pub log_search: Entity<InputState>,
     pub issue_site: Entity<InputState>,
-    pub issue_note: Entity<InputState>,
+    pub issue_note: Entity<TextareaState>,
     pub proxy_port_input: Entity<InputState>,
     pub pac_port_input: Entity<InputState>,
 }
@@ -133,7 +127,11 @@ impl LdFdpiApp {
             cx.new(|cx| InputState::new(window, cx).placeholder(t.settings_search));
         let log_search = cx.new(|cx| InputState::new(window, cx).placeholder(t.logs_search));
         let issue_site = cx.new(|cx| InputState::new(window, cx).placeholder(t.modal_issue_site));
-        let issue_note = cx.new(|cx| InputState::new(window, cx).placeholder(t.modal_issue_body));
+        let issue_note = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(3)
+                .placeholder(t.modal_issue_body)
+        });
         let proxy_init = snapshot.config.proxy_port.to_string();
         let pac_init = snapshot.config.pac_port.to_string();
         let proxy_port_input = cx.new(|cx| InputState::new(window, cx).default_value(proxy_init));
@@ -150,7 +148,7 @@ impl LdFdpiApp {
             });
         }
 
-        // Capture native Win32 HWND for tray show/hide.
+        // Capture native Win32 HWND for tray show/hide + DWM dark caption integration.
         #[cfg(target_os = "windows")]
         {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -522,7 +520,6 @@ impl LdFdpiApp {
         let core = Arc::clone(&self.core);
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            // Skip auto_optimize so the user's chosen ISP preset is NOT overwritten.
             let res = core.start_with_optional_optimize(Some(cfg), true);
             let _ = tx.send(res);
         });
@@ -640,8 +637,10 @@ impl LdFdpiApp {
         self.await_channel(rx, cx, move |app, results, cx| {
             app.doh_busy = false;
             for r in &results {
-                app.doh_latencies
-                    .insert(r.id.clone(), if r.reachable { Some(r.latency_ms) } else { None });
+                app.doh_latencies.insert(
+                    r.id.clone(),
+                    if r.reachable { Some(r.latency_ms) } else { None },
+                );
             }
             if pick_fastest {
                 if let Some(best) = results.iter().find(|r| r.reachable) {
@@ -674,7 +673,9 @@ impl LdFdpiApp {
                     app.mutate_config(move |c| c.bypass_mode = mode, true, cx);
                     app.set_toast(msg, false, cx);
                 }
-                Ok(_) => app.set_toast("Otomatik test uygun profil bulamadı.".to_string(), true, cx),
+                Ok(_) => {
+                    app.set_toast("Otomatik test uygun profil bulamadı.".to_string(), true, cx)
+                }
                 Err(e) => app.set_toast(e, true, cx),
             }
             cx.notify();
@@ -711,7 +712,11 @@ impl LdFdpiApp {
             return;
         };
         if proxy_p < 1024 || pac_p < 1024 || proxy_p == pac_p {
-            self.set_toast("Portlar 1024-65535 arasında ve farklı olmalı.".to_string(), true, cx);
+            self.set_toast(
+                "Portlar 1024-65535 arasında ve farklı olmalı.".to_string(),
+                true,
+                cx,
+            );
             return;
         }
         self.mutate_config(
@@ -871,13 +876,14 @@ impl Render for LdFdpiApp {
         let latency_ms = status.latency_ms;
         let log_count = self.logs.len();
 
+        // Top bar fused seamlessly with the `#0B1220` DWM Windows titlebar
         let top_bar = div()
             .w_full()
             .h(px(52.))
             .px_4()
-            .bg(theme::bg_surface())
+            .bg(theme::bg_app())
             .border_b_1()
-            .border_color(theme::border_subtle())
+            .border_color(theme::border_divider())
             .flex()
             .flex_row()
             .items_center()
@@ -887,38 +893,34 @@ impl Render for LdFdpiApp {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap_2()
+                    .gap_2p5()
+                    .child(ld_monogram(28.))
                     .child(
                         div()
-                            .w(px(28.))
-                            .h(px(28.))
-                            .rounded_lg()
-                            .bg(theme::cyan_bg())
-                            .border_1()
-                            .border_color(theme::cyan_border())
                             .flex()
+                            .flex_row()
                             .items_center()
-                            .justify_center()
-                            .child(ui_icon(IconName::ShieldCheck, 16., theme::cyan())),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(theme::text_primary())
-                            .child(SharedString::from("LD FDPI")),
-                    )
-                    .child(
-                        div()
-                            .px_1p5()
-                            .py(px(1.))
-                            .rounded_md()
-                            .bg(theme::bg_elevated())
-                            .border_1()
-                            .border_color(theme::border_subtle())
-                            .text_size(px(10.))
-                            .text_color(theme::text_muted())
-                            .child(SharedString::from(format!("v{}", core::APP_VERSION))),
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(theme::text_primary())
+                                    .child(SharedString::from("LD FDPI")),
+                            )
+                            .child(
+                                div()
+                                    .px_1p5()
+                                    .py(px(1.))
+                                    .rounded_md()
+                                    .bg(theme::bg_card())
+                                    .border_1()
+                                    .border_color(theme::border_subtle())
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme::text_muted())
+                                    .child(SharedString::from(format!("v{}", core::APP_VERSION))),
+                            ),
                     ),
             )
             .when(connected && latency_ms > 0, |el| {
@@ -927,13 +929,32 @@ impl Render for LdFdpiApp {
                         .px_2p5()
                         .py_1()
                         .rounded_full()
-                        .bg(theme::cyan_bg())
+                        .bg(theme::bg_card())
                         .border_1()
-                        .border_color(theme::cyan_border())
-                        .text_xs()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme::cyan())
-                        .child(SharedString::from(format!("{latency_ms} ms"))),
+                        .border_color(theme::emerald_border())
+                        .shadow(theme::button_shadows())
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(
+                            div()
+                                .w(px(6.))
+                                .h(px(6.))
+                                .rounded_full()
+                                .bg(theme::emerald())
+                                .shadow(vec![
+                                    BoxShadow::new(px(0.), px(0.), rgba(0x10B981AA).into())
+                                        .blur_radius(px(6.)),
+                                ]),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::emerald_text())
+                                .child(SharedString::from(format!("{latency_ms} ms"))),
+                        ),
                 )
             });
 
@@ -955,16 +976,19 @@ impl Render for LdFdpiApp {
             (Tab::Logs, IconName::Terminal, t.nav_logs),
         ];
 
+        // Refined bottom navigation bar with active sky pill background
         let mut bottom_nav = div()
             .w_full()
-            .h(px(58.))
-            .bg(theme::bg_surface())
+            .h(px(60.))
+            .px_2()
+            .bg(theme::bg_nav())
             .border_t_1()
             .border_color(theme::border_subtle())
             .flex()
             .flex_row()
             .items_center()
-            .justify_around();
+            .justify_around()
+            .gap_1();
 
         for (tab, icon, label) in nav_items {
             let active = self.active_tab == tab;
@@ -972,14 +996,25 @@ impl Render for LdFdpiApp {
                 div()
                     .id(SharedString::from(format!("nav-{label}")))
                     .flex_1()
-                    .h_full()
+                    .h(px(44.))
+                    .px_1p5()
+                    .rounded_xl()
                     .cursor_pointer()
                     .flex()
                     .flex_col()
                     .items_center()
                     .justify_center()
-                    .gap_0p5()
-                    .relative()
+                    .gap(px(2.))
+                    .when(active, |el| {
+                        el.bg(theme::sky_pill_bg())
+                            .border_1()
+                            .border_color(theme::sky_pill_border())
+                    })
+                    .when(!active, |el| {
+                        el.border_1()
+                            .border_color(gpui::transparent_black())
+                            .hover(|s| s.bg(theme::bg_row_hover()))
+                    })
                     .on_click(cx.listener(move |this, _ev, _window, cx| {
                         this.active_tab = tab;
                         this.reset_confirm_pending = false;
@@ -993,9 +1028,9 @@ impl Render for LdFdpiApp {
                             .gap_1()
                             .child(ui_icon(
                                 icon,
-                                18.,
+                                17.,
                                 if active {
-                                    theme::cyan()
+                                    theme::sky()
                                 } else {
                                     theme::text_muted()
                                 },
@@ -1004,12 +1039,26 @@ impl Render for LdFdpiApp {
                                 el.child(
                                     div()
                                         .px_1()
+                                        .py(px(0.5))
                                         .rounded_full()
-                                        .bg(theme::bg_elevated())
+                                        .bg(if active {
+                                            rgba(0x38BDF82E).into()
+                                        } else {
+                                            theme::bg_elevated()
+                                        })
                                         .border_1()
-                                        .border_color(theme::border_subtle())
+                                        .border_color(if active {
+                                            theme::sky_pill_border()
+                                        } else {
+                                            theme::border_subtle()
+                                        })
                                         .text_size(px(9.))
-                                        .text_color(theme::text_secondary())
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(if active {
+                                            theme::sky()
+                                        } else {
+                                            theme::text_secondary()
+                                        })
                                         .child(SharedString::from(log_count.to_string())),
                                 )
                             }),
@@ -1018,28 +1067,17 @@ impl Render for LdFdpiApp {
                         div()
                             .text_size(px(10.))
                             .font_weight(if active {
-                                gpui::FontWeight::SEMIBOLD
+                                FontWeight::SEMIBOLD
                             } else {
-                                gpui::FontWeight::NORMAL
+                                FontWeight::MEDIUM
                             })
                             .text_color(if active {
-                                theme::cyan()
+                                theme::sky()
                             } else {
                                 theme::text_muted()
                             })
                             .child(SharedString::from(label)),
-                    )
-                    .when(active, |el| {
-                        el.child(
-                            div()
-                                .absolute()
-                                .bottom_0()
-                                .w(px(28.))
-                                .h(px(2.))
-                                .rounded_full()
-                                .bg(theme::cyan()),
-                        )
-                    }),
+                    ),
             );
         }
 
@@ -1058,64 +1096,88 @@ impl Render for LdFdpiApp {
                     div()
                         .mx_3()
                         .mt_2()
-                        .px_2p5()
-                        .py_2()
-                        .rounded_lg()
-                        .bg(theme::amber_bg())
+                        .rounded_xl()
+                        .overflow_hidden()
+                        .bg(theme::bg_card())
                         .border_1()
                         .border_color(theme::amber_border())
+                        .shadow(theme::button_shadows())
                         .flex()
                         .flex_row()
-                        .items_start()
-                        .gap_2()
-                        .child(ui_icon(IconName::TriangleAlert, 14., theme::amber_text()))
+                        .items_stretch()
+                        .child(div().w(px(3.)).bg(theme::amber()))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(11.))
-                                .text_color(theme::amber_text())
-                                .child(SharedString::from(err)),
-                        )
-                        .child(
-                            div()
-                                .id("dismiss-error-btn")
-                                .cursor_pointer()
-                                .on_click(cx.listener(move |this, _ev, _window, cx| {
-                                    this.dismissed_error = Some(err_for_dismiss.clone());
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::X, 13., theme::amber_text())),
+                                .px_2p5()
+                                .py_2()
+                                .flex()
+                                .flex_row()
+                                .items_start()
+                                .gap_2()
+                                .child(ui_icon(IconName::TriangleAlert, 14., theme::amber_text()))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_size(px(11.))
+                                        .text_color(theme::amber_text())
+                                        .child(SharedString::from(err)),
+                                )
+                                .child(
+                                    div()
+                                        .id("dismiss-error-btn")
+                                        .cursor_pointer()
+                                        .hover(|s| s.opacity(0.75))
+                                        .on_click(cx.listener(move |this, _ev, _window, cx| {
+                                            this.dismissed_error = Some(err_for_dismiss.clone());
+                                            cx.notify();
+                                        }))
+                                        .child(ui_icon(IconName::X, 13., theme::amber_text())),
+                                ),
                         ),
                 )
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .child(main_content),
-            )
+            .child(div().flex_1().min_h_0().w_full().child(main_content))
             .child(bottom_nav)
-            // Floating non-layout-shifting verify connectivity overlay at top
+            // Floating non-layout-shifting verify overlay with colored left accent bar
             .when_some(self.verify_overlay.clone(), |el, v| {
                 let ok = v.discord_ok && v.web_ok;
-                let summary = if ok {
-                    if lang.is_tr() {
-                        format!("Bağlantı çalışıyor ({} ms)", v.latency_ms)
-                    } else {
-                        format!("Connection works ({} ms)", v.latency_ms)
-                    }
-                } else if v.web_ok {
-                    if lang.is_tr() {
-                        "İnternet açık, ancak Discord'a ulaşılamadı.".to_string()
-                    } else {
-                        "Internet works, but Discord could not be reached.".to_string()
-                    }
-                } else if lang.is_tr() {
-                    "Bağlantı başarısız. Onarım sekmesini deneyin.".to_string()
+                let partial = !ok && v.web_ok;
+                let (accent, icon, icon_color, summary) = if ok {
+                    (
+                        theme::emerald(),
+                        IconName::CircleCheck,
+                        theme::emerald_text(),
+                        if lang.is_tr() {
+                            format!("Bağlantı çalışıyor ({} ms)", v.latency_ms)
+                        } else {
+                            format!("Connection works ({} ms)", v.latency_ms)
+                        },
+                    )
+                } else if partial {
+                    (
+                        theme::amber(),
+                        IconName::TriangleAlert,
+                        theme::amber_text(),
+                        if lang.is_tr() {
+                            "İnternet açık, ancak Discord'a ulaşılamadı.".to_string()
+                        } else {
+                            "Internet works, but Discord could not be reached.".to_string()
+                        },
+                    )
                 } else {
-                    "Connection failed. Try the Repair tab.".to_string()
+                    (
+                        theme::rose(),
+                        IconName::CircleAlert,
+                        theme::rose_text(),
+                        if lang.is_tr() {
+                            "Bağlantı başarısız. Onarım sekmesini deneyin.".to_string()
+                        } else {
+                            "Connection failed. Try the Repair tab.".to_string()
+                        },
+                    )
                 };
                 el.child(
                     div()
@@ -1123,96 +1185,93 @@ impl Render for LdFdpiApp {
                         .top(px(58.))
                         .left_3()
                         .right_3()
-                        .px_3()
-                        .py_2p5()
                         .rounded_xl()
-                        .bg(if ok { theme::bg_card() } else { theme::rose_bg() })
+                        .overflow_hidden()
+                        .bg(theme::bg_card())
                         .border_1()
-                        .border_color(if ok {
-                            theme::emerald_border()
-                        } else {
-                            theme::rose_border()
-                        })
+                        .border_color(theme::border_modal())
+                        .shadow(theme::toast_shadows())
                         .flex()
                         .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
+                        .items_stretch()
+                        .child(div().w(px(3.)).bg(accent))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
+                                .px_3()
+                                .py_2p5()
                                 .flex()
                                 .flex_row()
                                 .items_center()
+                                .justify_between()
                                 .gap_2()
-                                .child(ui_icon(
-                                    if ok {
-                                        IconName::CircleCheck
-                                    } else {
-                                        IconName::CircleAlert
-                                    },
-                                    16.,
-                                    if ok {
-                                        theme::emerald_text()
-                                    } else {
-                                        theme::rose_text()
-                                    },
-                                ))
                                 .child(
                                     div()
-                                        .text_xs()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(if ok {
-                                            theme::emerald_text()
-                                        } else {
-                                            theme::rose_text()
-                                        })
-                                        .child(SharedString::from(summary)),
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(ui_icon(icon, 16., icon_color))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(theme::text_primary())
+                                                .child(SharedString::from(summary)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .id("close-verify-overlay")
+                                        .cursor_pointer()
+                                        .hover(|s| s.opacity(0.75))
+                                        .on_click(cx.listener(|this, _ev, _window, cx| {
+                                            this.verify_overlay = None;
+                                            cx.notify();
+                                        }))
+                                        .child(ui_icon(IconName::X, 14., theme::text_muted())),
                                 ),
-                        )
-                        .child(
-                            div()
-                                .id("close-verify-overlay")
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _ev, _window, cx| {
-                                    this.verify_overlay = None;
-                                    cx.notify();
-                                }))
-                                .child(ui_icon(IconName::X, 14., theme::text_muted())),
                         ),
                 )
             })
-            // Floating transient toast at top (never shifts layout)
+            // Floating transient toast with left status bar
             .when_some(self.toast.clone(), |el, (msg, is_err, _)| {
                 el.when(self.verify_overlay.is_none(), |el| {
+                    let accent = if is_err { theme::rose() } else { theme::sky() };
                     el.child(
                         div()
                             .absolute()
                             .top(px(58.))
                             .left_3()
                             .right_3()
-                            .px_3()
-                            .py_2()
-                            .rounded_lg()
-                            .bg(if is_err {
-                                theme::rose_bg()
-                            } else {
-                                theme::bg_elevated()
-                            })
+                            .rounded_xl()
+                            .overflow_hidden()
+                            .bg(theme::bg_card())
                             .border_1()
-                            .border_color(if is_err {
-                                theme::rose_border()
-                            } else {
-                                theme::cyan_border()
-                            })
-                            .text_xs()
-                            .text_color(if is_err {
-                                theme::rose_text()
-                            } else {
-                                theme::text_primary()
-                            })
-                            .child(SharedString::from(msg)),
+                            .border_color(theme::border_modal())
+                            .shadow(theme::toast_shadows())
+                            .flex()
+                            .flex_row()
+                            .items_stretch()
+                            .child(div().w(px(3.)).bg(accent))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .px_3()
+                                    .py_2()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(if is_err {
+                                        theme::rose_text()
+                                    } else {
+                                        theme::text_primary()
+                                    })
+                                    .child(SharedString::from(msg)),
+                            ),
                     )
                 })
             })
@@ -1227,11 +1286,7 @@ impl Render for LdFdpiApp {
 }
 
 /// Starts the GPUI application with friendly DirectX/GPU error fallback.
-pub fn run_gui(
-    core: Arc<CoreController>,
-    rx: mpsc::Receiver<PlatformEvent>,
-    silent: bool,
-) {
+pub fn run_gui(core: Arc<CoreController>, rx: mpsc::Receiver<PlatformEvent>, silent: bool) {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         gpui_platform::application()
             .with_assets(AllAssets)

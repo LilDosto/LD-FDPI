@@ -1,22 +1,24 @@
-//! Settings tab: search box + 4 plain-language tabs (General, Connection, Repair, Advanced).
+//! Settings tab: dark search bar, recessed 4-tab rail, refined uppercase section headers,
+//! unified modern switches & segmented controls, terminal repair/CLI blocks.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
+    AnyElement, ClipboardItem, Context, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::Disableable;
-use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::Input;
-use gpui_component::switch::Switch;
 use gpui_kit_assets::IconName;
 
 use crate::core;
 use crate::engine;
 
+use super::components::{
+    compact_button, danger_button, hairline, icon_badge, matte_button, modern_switch,
+    primary_button, rail_pill, section_header, segmented_rail, surface_card, terminal_box, ui_icon,
+};
 use super::i18n::{self, ISP_PROFILES, Lang};
 use super::theme;
-use super::{LdFdpiApp, SettingsTab, UpdateState, ui_icon};
+use super::{LdFdpiApp, SettingsTab, UpdateState};
 
 pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> AnyElement {
     let t = i18n::copy(lang);
@@ -35,43 +37,33 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
         (SettingsTab::Advanced, IconName::SlidersHorizontal, t.tab_advanced),
     ];
 
-    let mut tab_bar = div()
-        .w_full()
-        .p_1()
-        .rounded_xl()
-        .bg(theme::bg_card())
-        .border_1()
-        .border_color(theme::border_subtle())
-        .flex()
-        .flex_row()
-        .gap_1();
-
+    let mut tab_rail = segmented_rail();
     for (tab, icon, label) in tabs {
         let active = app.settings_tab == tab;
-        tab_bar = tab_bar.child(
+        tab_rail = tab_rail.child(
             div()
                 .id(SharedString::from(format!("settings-tab-{label}")))
                 .flex_1()
                 .py_1p5()
                 .px_1()
                 .rounded_lg()
-                .bg(if active {
-                    theme::bg_elevated()
-                } else {
-                    gpui::transparent_black()
-                })
-                .border_1()
-                .border_color(if active {
-                    theme::cyan_border()
-                } else {
-                    gpui::transparent_black()
-                })
                 .flex()
                 .flex_col()
                 .items_center()
                 .justify_center()
                 .gap_0p5()
                 .cursor_pointer()
+                .when(active, |el| {
+                    el.bg(theme::bg_elevated())
+                        .border_1()
+                        .border_color(theme::sky_pill_border())
+                        .shadow(theme::pill_shadows())
+                })
+                .when(!active, |el| {
+                    el.border_1()
+                        .border_color(gpui::transparent_black())
+                        .hover(|s| s.bg(theme::bg_row_hover()))
+                })
                 .on_click(cx.listener(move |this, _ev, _window, cx| {
                     this.settings_tab = tab;
                     this.reset_confirm_pending = false;
@@ -81,7 +73,7 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
                     icon,
                     14.,
                     if active {
-                        theme::cyan()
+                        theme::sky()
                     } else {
                         theme::text_muted()
                     },
@@ -90,9 +82,9 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
                     div()
                         .text_size(px(10.))
                         .font_weight(if active {
-                            gpui::FontWeight::SEMIBOLD
+                            FontWeight::SEMIBOLD
                         } else {
-                            gpui::FontWeight::MEDIUM
+                            FontWeight::MEDIUM
                         })
                         .text_color(if active {
                             theme::text_primary()
@@ -105,7 +97,7 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
     }
 
     let body: AnyElement = if !query.is_empty() {
-        render_search_results(app, lang, &query, cx)
+        render_search_results(lang, &query, cx)
     } else {
         match app.settings_tab {
             SettingsTab::General => render_general(app, lang, cx),
@@ -122,8 +114,18 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
         .flex()
         .flex_col()
         .gap_2p5()
-        .child(Input::new(&app.settings_search).h(px(34.)).cleanable(true))
-        .when(query.is_empty(), |el| el.child(tab_bar))
+        .child(
+            div()
+                .rounded_lg()
+                .bg(theme::bg_input())
+                .child(
+                    Input::new(&app.settings_search)
+                        .h(px(34.))
+                        .prefix(ui_icon(IconName::Search, 14., theme::text_dim()))
+                        .cleanable(true),
+                ),
+        )
+        .when(query.is_empty(), |el| el.child(tab_rail))
         .child(
             div()
                 .id("settings-scroll")
@@ -137,7 +139,6 @@ pub fn render_settings(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
 }
 
 fn render_search_results(
-    _app: &LdFdpiApp,
     lang: Lang,
     query: &str,
     cx: &mut Context<LdFdpiApp>,
@@ -189,11 +190,16 @@ fn render_search_results(
                 .w_full()
                 .px_3()
                 .py_2()
-                .rounded_lg()
+                .rounded_xl()
                 .bg(theme::bg_card())
                 .border_1()
                 .border_color(theme::border_subtle())
+                .shadow(theme::button_shadows())
                 .cursor_pointer()
+                .hover(|s| {
+                    s.bg(theme::bg_card_elevated())
+                        .border_color(theme::border_button_hover())
+                })
                 .flex()
                 .flex_row()
                 .items_center()
@@ -206,36 +212,18 @@ fn render_search_results(
                     });
                     cx.notify();
                 }))
+                .child(row_text(title, desc))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(1.))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme::text_primary())
-                                .child(SharedString::from(title)),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(theme::text_muted())
-                                .truncate()
-                                .child(SharedString::from(desc)),
-                        ),
-                )
-                .child(
-                    div()
-                        .px_1p5()
+                        .px_2()
                         .py(px(2.))
                         .rounded_md()
-                        .bg(theme::bg_elevated())
+                        .bg(theme::sky_pill_bg())
+                        .border_1()
+                        .border_color(theme::sky_pill_border())
                         .text_size(px(10.))
-                        .text_color(theme::cyan())
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::sky())
                         .child(SharedString::from(tab_label)),
                 ),
         );
@@ -244,15 +232,23 @@ fn render_search_results(
     if found == 0 {
         list = list.child(
             div()
-                .py_8()
-                .text_xs()
-                .text_color(theme::text_dim())
-                .text_center()
-                .child(SharedString::from(if lang.is_tr() {
-                    "Eşleşen ayar bulunamadı."
-                } else {
-                    "No matching settings found."
-                })),
+                .py_10()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_1p5()
+                .child(ui_icon(IconName::Search, 20., theme::text_dim()))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme::text_dim())
+                        .text_center()
+                        .child(SharedString::from(if lang.is_tr() {
+                            "Eşleşen ayar bulunamadı."
+                        } else {
+                            "No matching settings found."
+                        })),
+                ),
         );
     }
 
@@ -263,7 +259,8 @@ fn render_general(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> A
     let t = i18n::copy(lang);
     let cfg = &app.snapshot.config;
 
-    let startup_card = section_card(t.group_startup)
+    let startup_card = surface_card()
+        .child(section_header(t.group_startup))
         .child(switch_row(
             "set-auto-start",
             t.auto_start,
@@ -275,7 +272,7 @@ fn render_general(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> A
                 this.mutate_config(move |c| c.auto_start = val, false, cx);
             }),
         ))
-        .child(divider())
+        .child(hairline())
         .child(switch_row(
             "set-auto-connect",
             t.auto_connect,
@@ -287,7 +284,7 @@ fn render_general(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> A
                 this.mutate_config(move |c| c.auto_connect = val, false, cx);
             }),
         ))
-        .child(divider())
+        .child(hairline())
         .child(switch_row(
             "set-minimize-tray",
             t.minimize_to_tray,
@@ -301,9 +298,11 @@ fn render_general(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> A
         ));
 
     let lang_row = div()
+        .id("row-set-lang")
         .w_full()
         .px_3()
         .py_2p5()
+        .hover(|s| s.bg(theme::bg_row_hover()))
         .flex()
         .flex_row()
         .items_center()
@@ -311,56 +310,59 @@ fn render_general(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> A
         .gap_2()
         .child(row_text(t.language, t.language_desc))
         .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap_1()
-                .child(seg_chip(
-                    "lang-tr",
-                    "TR",
-                    lang.is_tr(),
-                    cx.listener(|this, _ev, window, cx| {
-                        this.change_language("tr", window, cx);
-                    }),
-                ))
-                .child(seg_chip(
-                    "lang-en",
-                    "EN",
-                    !lang.is_tr(),
-                    cx.listener(|this, _ev, window, cx| {
-                        this.change_language("en", window, cx);
-                    }),
-                )),
+            div().w(px(108.)).child(
+                segmented_rail()
+                    .child(rail_pill(
+                        "lang-tr",
+                        "TR",
+                        lang.is_tr(),
+                        cx.listener(|this, _ev, window, cx| {
+                            this.change_language("tr", window, cx);
+                        }),
+                    ))
+                    .child(rail_pill(
+                        "lang-en",
+                        "EN",
+                        !lang.is_tr(),
+                        cx.listener(|this, _ev, window, cx| {
+                            this.change_language("en", window, cx);
+                        }),
+                    )),
+            ),
         );
 
     let wizard_row = div()
+        .id("row-set-wizard")
         .w_full()
         .px_3()
         .py_2p5()
+        .hover(|s| s.bg(theme::bg_row_hover()))
         .flex()
         .flex_row()
         .items_center()
         .justify_between()
         .gap_2()
         .child(row_text(t.wizard, t.wizard_desc))
-        .child(
-            Button::new("set-open-wizard")
-                .outline()
-                .label(t.action_open)
-                .on_click(cx.listener(|this, _ev, _window, cx| {
-                    this.wizard_isp = this.snapshot.config.isp_profile.clone();
-                    this.show_first_run = true;
-                    cx.notify();
-                })),
-        );
+        .child(compact_button(
+            "set-open-wizard",
+            Some((IconName::Sparkles, theme::sky())),
+            Some(t.action_open),
+            false,
+            cx.listener(|this, _ev, _window, cx| {
+                this.wizard_isp = this.snapshot.config.isp_profile.clone();
+                this.show_first_run = true;
+                cx.notify();
+            }),
+        ));
 
     let update_panel = render_update_panel(app, lang, cx);
 
-    let app_card = section_card(t.group_app_update)
+    let app_card = surface_card()
+        .child(section_header(t.group_app_update))
         .child(lang_row)
-        .child(divider())
+        .child(hairline())
         .child(wizard_row)
-        .child(divider())
+        .child(hairline())
         .child(update_panel);
 
     div()
@@ -379,65 +381,90 @@ fn render_update_panel(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
 
     let (status_text, status_color, button_el) = match &app.update_state {
         UpdateState::Idle => (
-            version_line.clone(),
+            version_line,
             theme::text_muted(),
-            Button::new("upd-check")
-                .outline()
-                .icon(ui_icon(IconName::RefreshCw, 13., theme::cyan()))
-                .label(t.update_check)
-                .on_click(cx.listener(|this, _ev, _window, cx| {
+            compact_button(
+                "upd-check",
+                Some((IconName::RefreshCw, theme::sky())),
+                Some(t.update_check),
+                false,
+                cx.listener(|this, _ev, _window, cx| {
                     this.check_for_updates(cx);
-                })),
+                }),
+            )
+            .into_any_element(),
         ),
         UpdateState::Checking => (
             t.update_checking.to_string(),
-            theme::cyan(),
-            Button::new("upd-checking")
-                .outline()
-                .disabled(true)
-                .label(t.update_checking),
+            theme::sky(),
+            compact_button(
+                "upd-checking",
+                Some((IconName::RefreshCw, theme::text_muted())),
+                Some(t.update_checking),
+                true,
+                |_ev, _w, _cx| {},
+            )
+            .into_any_element(),
         ),
         UpdateState::UpToDate => (
             format!("{} (v{})", t.update_up_to_date, core::APP_VERSION),
             theme::emerald_text(),
-            Button::new("upd-recheck")
-                .outline()
-                .label(t.update_check)
-                .on_click(cx.listener(|this, _ev, _window, cx| {
+            compact_button(
+                "upd-recheck",
+                Some((IconName::Check, theme::emerald_text())),
+                Some(t.update_check),
+                false,
+                cx.listener(|this, _ev, _window, cx| {
                     this.check_for_updates(cx);
-                })),
+                }),
+            )
+            .into_any_element(),
         ),
         UpdateState::Available(info) => {
             let info_clone = info.clone();
             (
                 format!("{}: v{}", t.update_available, info.version),
                 theme::emerald_text(),
-                Button::new("upd-install")
-                    .primary()
-                    .icon(ui_icon(IconName::Download, 13., theme::bg_app()))
-                    .label(t.update_install)
-                    .on_click(cx.listener(move |this, _ev, _window, cx| {
-                        this.install_update(info_clone.clone(), cx);
-                    })),
+                div()
+                    .w(px(130.))
+                    .child(primary_button(
+                        "upd-install",
+                        Some(IconName::Download),
+                        t.update_install,
+                        false,
+                        cx.listener(move |this, _ev, _window, cx| {
+                            this.install_update(info_clone.clone(), cx);
+                        }),
+                    ))
+                    .into_any_element(),
             )
         }
         UpdateState::Downloading(pct) => (
             format!("{} ({pct}%)", t.update_downloading),
             theme::amber_text(),
-            Button::new("upd-downloading")
-                .outline()
-                .disabled(true)
-                .label(format!("{pct}%")),
+            compact_button(
+                "upd-downloading",
+                None,
+                None,
+                true,
+                |_ev, _w, _cx| {},
+            )
+            .child(SharedString::from(format!("{pct}%")))
+            .into_any_element(),
         ),
         UpdateState::Error(_err) => (
             t.update_failed.to_string(),
             theme::rose_text(),
-            Button::new("upd-retry")
-                .outline()
-                .label(t.update_retry)
-                .on_click(cx.listener(|this, _ev, _window, cx| {
+            compact_button(
+                "upd-retry",
+                Some((IconName::RefreshCw, theme::rose_text())),
+                Some(t.update_retry),
+                false,
+                cx.listener(|this, _ev, _window, cx| {
                     this.check_for_updates(cx);
-                })),
+                }),
+            )
+            .into_any_element(),
         ),
     };
 
@@ -470,7 +497,7 @@ fn render_update_panel(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
                         .child(
                             div()
                                 .text_xs()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text_primary())
                                 .child(SharedString::from(t.update_title)),
                         )
@@ -489,23 +516,27 @@ fn render_update_panel(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>)
                     .w_full()
                     .h(px(6.))
                     .rounded_full()
-                    .bg(theme::bg_elevated())
+                    .bg(theme::bg_rail())
+                    .border_1()
+                    .border_color(theme::border_subtle())
                     .overflow_hidden()
                     .child(
                         div()
                             .h_full()
                             .w(gpui::relative((pct.min(100) as f32) / 100.0))
-                            .bg(theme::cyan()),
+                            .rounded_full()
+                            .bg(theme::emerald()),
                     ),
             )
         })
         .when(matches!(app.update_state, UpdateState::Error(_)), |el| {
             el.child(
                 div()
-                    .text_size(px(10.))
-                    .text_color(theme::cyan())
-                    .cursor_pointer()
                     .id("upd-fallback-link")
+                    .text_size(px(10.))
+                    .text_color(theme::sky())
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.85))
                     .on_click(cx.listener(|this, _ev, _window, cx| {
                         if let Err(e) = crate::updater::open_download_page() {
                             this.set_toast(e, true, cx);
@@ -521,58 +552,35 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
     let cfg = &app.snapshot.config;
     let busy = app.in_flight_action || app.snapshot.status.connecting || app.connecting_ui;
 
-    // 1. ISP Profile Card (at top)
+    // 1. ISP Profile Card
     let mut isp_grid = div().w_full().flex().flex_row().flex_wrap().gap_1p5();
     for profile in ISP_PROFILES {
         let active = cfg.isp_profile == profile.id;
         let id = profile.id;
-        isp_grid = isp_grid.child(
-            div()
-                .id(SharedString::from(format!("set-isp-{id}")))
-                .px_2p5()
-                .py_1()
-                .rounded_lg()
-                .border_1()
-                .border_color(if active {
-                    theme::cyan_border()
-                } else {
-                    theme::border_subtle()
-                })
-                .bg(if active {
-                    theme::cyan_bg()
-                } else {
-                    theme::bg_surface()
-                })
-                .text_size(px(11.))
-                .font_weight(if active {
-                    gpui::FontWeight::SEMIBOLD
-                } else {
-                    gpui::FontWeight::NORMAL
-                })
-                .text_color(if active {
-                    theme::cyan()
-                } else {
-                    theme::text_secondary()
-                })
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _ev, _window, cx| {
-                    this.apply_isp_profile(id, cx);
-                }))
-                .child(SharedString::from(profile.name(lang))),
-        );
+        isp_grid = isp_grid.child(option_chip(
+            format!("set-isp-{id}"),
+            profile.name(lang).to_string(),
+            active,
+            cx.listener(move |this, _ev, _window, cx| {
+                this.apply_isp_profile(id, cx);
+            }),
+        ));
     }
 
-    let isp_card = section_card(t.group_isp).child(
-        div()
-            .w_full()
-            .px_3()
-            .py_2p5()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(row_text(t.isp_label, t.isp_desc))
-            .child(isp_grid),
-    );
+    let isp_card = surface_card()
+        .child(section_header(t.group_isp))
+        .child(
+            div()
+                .w_full()
+                .px_3()
+                .pb_3()
+                .pt_0p5()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(row_text(t.isp_label, t.isp_desc))
+                .child(isp_grid),
+        );
 
     // 2. Access & Compatibility
     let power_row = div()
@@ -584,35 +592,31 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
         .gap_2()
         .child(row_text(t.power_title, t.power_desc))
         .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .gap_1p5()
-                .child(div().flex_1().child(seg_chip_full(
+            segmented_rail()
+                .child(rail_pill(
                     "pow-0",
                     t.power_turbo,
                     cfg.bypass_mode == 0,
                     cx.listener(|this, _ev, _window, cx| {
                         this.mutate_config(|c| c.bypass_mode = 0, true, cx);
                     }),
-                )))
-                .child(div().flex_1().child(seg_chip_full(
+                ))
+                .child(rail_pill(
                     "pow-1",
                     t.power_balanced,
                     cfg.bypass_mode == 1,
                     cx.listener(|this, _ev, _window, cx| {
                         this.mutate_config(|c| c.bypass_mode = 1, true, cx);
                     }),
-                )))
-                .child(div().flex_1().child(seg_chip_full(
+                ))
+                .child(rail_pill(
                     "pow-2",
                     t.power_strong,
                     cfg.bypass_mode == 2,
                     cx.listener(|this, _ev, _window, cx| {
                         this.mutate_config(|c| c.bypass_mode = 2, true, cx);
                     }),
-                ))),
+                )),
         );
 
     let auto_row = div()
@@ -630,29 +634,29 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
                 .justify_between()
                 .gap_2()
                 .child(row_text(t.power_auto, t.power_auto_desc))
-                .child(
-                    Switch::new("set-auto-opt")
-                        .checked(cfg.auto_optimize)
-                        .on_click(cx.listener(|this, checked: &bool, _window, cx| {
-                            let val = *checked;
-                            this.mutate_config(move |c| c.auto_optimize = val, false, cx);
-                        })),
-                ),
+                .child(modern_switch(
+                    "set-auto-opt",
+                    cfg.auto_optimize,
+                    false,
+                    cx.listener(|this, checked: &bool, _window, cx| {
+                        let val = *checked;
+                        this.mutate_config(move |c| c.auto_optimize = val, false, cx);
+                    }),
+                )),
         )
-        .child(
-            Button::new("set-test-bypass")
-                .outline()
-                .disabled(app.bypass_busy || busy)
-                .icon(ui_icon(IconName::Gauge, 13., theme::cyan()))
-                .label(if app.bypass_busy {
-                    t.power_testing
-                } else {
-                    t.power_test_now
-                })
-                .on_click(cx.listener(|this, _ev, _window, cx| {
-                    this.run_auto_bypass_test(cx);
-                })),
-        );
+        .child(matte_button(
+            "set-test-bypass",
+            Some((IconName::Gauge, theme::sky())),
+            if app.bypass_busy {
+                t.power_testing
+            } else {
+                t.power_test_now
+            },
+            app.bypass_busy || busy,
+            cx.listener(|this, _ev, _window, cx| {
+                this.run_auto_bypass_test(cx);
+            }),
+        ));
 
     // DoH providers (plain names, zero raw URLs)
     let providers = [
@@ -664,40 +668,23 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
     let mut doh_chips = div().w_full().flex().flex_row().flex_wrap().gap_1p5();
     for (id, label) in providers {
         let active = cfg.doh_provider == id;
-        let lat_suffix = app.doh_latencies.get(id).and_then(|o| *o).map(|ms| format!(" {ms}ms"));
+        let lat_suffix = app
+            .doh_latencies
+            .get(id)
+            .and_then(|o| *o)
+            .map(|ms| format!(" · {ms}ms"));
         let full_label = match lat_suffix {
             Some(s) => format!("{label}{s}"),
             None => label.to_string(),
         };
-        doh_chips = doh_chips.child(
-            div()
-                .id(SharedString::from(format!("set-doh-{id}")))
-                .px_2p5()
-                .py_1()
-                .rounded_lg()
-                .border_1()
-                .border_color(if active {
-                    theme::cyan_border()
-                } else {
-                    theme::border_subtle()
-                })
-                .bg(if active {
-                    theme::cyan_bg()
-                } else {
-                    theme::bg_surface()
-                })
-                .text_size(px(11.))
-                .text_color(if active {
-                    theme::cyan()
-                } else {
-                    theme::text_secondary()
-                })
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _ev, _window, cx| {
-                    this.mutate_config(|c| c.doh_provider = id.to_string(), true, cx);
-                }))
-                .child(SharedString::from(full_label)),
-        );
+        doh_chips = doh_chips.child(option_chip(
+            format!("set-doh-{id}"),
+            full_label,
+            active,
+            cx.listener(move |this, _ev, _window, cx| {
+                this.mutate_config(|c| c.doh_provider = id.to_string(), true, cx);
+            }),
+        ));
     }
 
     let dns_row = div()
@@ -714,35 +701,30 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
                 .flex()
                 .flex_row()
                 .gap_2()
-                .child(
-                    div().flex_1().child(
-                        Button::new("set-doh-ping")
-                            .w_full()
-                            .outline()
-                            .disabled(app.doh_busy)
-                            .label(t.dns_ping)
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                this.run_doh_benchmark(false, cx);
-                            })),
-                    ),
-                )
-                .child(
-                    div().flex_1().child(
-                        Button::new("set-doh-fastest")
-                            .w_full()
-                            .secondary()
-                            .disabled(app.doh_busy)
-                            .label(t.dns_fastest)
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                this.run_doh_benchmark(true, cx);
-                            })),
-                    ),
-                ),
+                .child(div().flex_1().child(matte_button(
+                    "set-doh-ping",
+                    Some((IconName::Activity, theme::cyan())),
+                    t.dns_ping,
+                    app.doh_busy,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.run_doh_benchmark(false, cx);
+                    }),
+                )))
+                .child(div().flex_1().child(matte_button(
+                    "set-doh-fastest",
+                    Some((IconName::Zap, theme::emerald_text())),
+                    t.dns_fastest,
+                    app.doh_busy,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.run_doh_benchmark(true, cx);
+                    }),
+                ))),
         );
 
-    let access_card = section_card(t.group_access)
+    let access_card = surface_card()
+        .child(section_header(t.group_access))
         .child(power_row)
-        .child(divider())
+        .child(hairline())
         .child(switch_row(
             "set-compat-mode",
             t.compat_long,
@@ -753,14 +735,15 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
                 this.set_compat_mode(*checked, cx);
             }),
         ))
-        .child(divider())
+        .child(hairline())
         .child(auto_row)
-        .child(divider())
+        .child(hairline())
         .child(dns_row);
 
     // 3. Games & Apps
     let game_mode = cfg.connection_mode == "game";
-    let games_card = section_card(t.group_games_apps)
+    let games_card = surface_card()
+        .child(section_header(t.group_games_apps))
         .child(switch_row(
             "set-game-mode",
             t.toggle_game,
@@ -771,7 +754,7 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
                 this.set_game_mode(*checked, cx);
             }),
         ))
-        .child(divider())
+        .child(hairline())
         .child(switch_row(
             "set-uwp",
             t.store_long,
@@ -782,27 +765,29 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
                 this.set_uwp_loopback(*checked, cx);
             }),
         ))
-        .child(divider())
+        .child(hairline())
         .child(
             div()
+                .id("row-set-captive")
                 .w_full()
                 .px_3()
                 .py_2p5()
+                .hover(|s| s.bg(theme::bg_row_hover()))
                 .flex()
                 .flex_row()
                 .items_center()
                 .justify_between()
                 .gap_2()
                 .child(row_text(t.captive_title, t.captive_desc))
-                .child(
-                    Button::new("set-captive-btn")
-                        .outline()
-                        .disabled(app.captive_busy)
-                        .label(t.captive_btn)
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.run_captive_check(cx);
-                        })),
-                ),
+                .child(compact_button(
+                    "set-captive-btn",
+                    Some((IconName::Wifi, theme::sky())),
+                    Some(t.captive_btn),
+                    app.captive_busy,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.run_captive_check(cx);
+                    }),
+                )),
         );
 
     div()
@@ -819,59 +804,63 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
 fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> AnyElement {
     let t = i18n::copy(lang);
 
-    let mut repair_card = div()
-        .w_full()
+    let mut repair_card = surface_card()
         .p_3()
-        .rounded_xl()
-        .bg(theme::bg_card())
-        .border_1()
-        .border_color(theme::border_subtle())
-        .flex()
-        .flex_col()
         .gap_2p5()
         .child(
             div()
                 .flex()
-                .flex_col()
-                .gap_1()
+                .flex_row()
+                .items_start()
+                .gap_2p5()
+                .child(icon_badge(
+                    IconName::Wrench,
+                    34.,
+                    17.,
+                    theme::emerald_bg(),
+                    theme::emerald_border(),
+                    theme::emerald_text(),
+                ))
                 .child(
                     div()
-                        .text_sm()
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(theme::text_primary())
-                        .child(SharedString::from(t.repair_title)),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme::text_muted())
-                        .child(SharedString::from(t.repair_desc)),
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme::text_primary())
+                                .child(SharedString::from(t.repair_title)),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme::text_muted())
+                                .child(SharedString::from(t.repair_desc)),
+                        ),
                 ),
         )
-        .child(
-            Button::new("rep-full-btn")
-                .w_full()
-                .primary()
-                .disabled(app.repair_busy)
-                .icon(ui_icon(IconName::Wrench, 15., theme::bg_app()))
-                .label(if app.repair_busy {
-                    t.repair_running
-                } else {
-                    t.repair_btn
-                })
-                .on_click(cx.listener(|this, _ev, _window, cx| {
-                    this.run_full_repair(cx);
-                })),
-        );
+        .child(primary_button(
+            "rep-full-btn",
+            Some(IconName::Wrench),
+            if app.repair_busy {
+                t.repair_running
+            } else {
+                t.repair_btn
+            },
+            app.repair_busy,
+            cx.listener(|this, _ev, _window, cx| {
+                this.run_full_repair(cx);
+            }),
+        ));
 
     if let Some(report) = &app.repair_report {
-        let mut steps_box = div()
-            .w_full()
+        let mut steps_box = terminal_box()
             .p_2()
-            .rounded_lg()
-            .bg(theme::bg_surface())
-            .border_1()
-            .border_color(theme::border_subtle())
+            .font_family("Consolas")
             .flex()
             .flex_col()
             .gap_1();
@@ -899,7 +888,7 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(11.))
+                            .text_size(px(10.))
                             .text_color(theme::text_secondary())
                             .child(SharedString::from(format!("{}: {}", step.name, step.detail))),
                     ),
@@ -919,11 +908,15 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                     .id("rep-more-toggle")
                     .w_full()
                     .px_2p5()
-                    .py_1p5()
+                    .py_2()
                     .rounded_lg()
-                    .bg(theme::bg_surface())
+                    .bg(theme::bg_rail())
                     .border_1()
                     .border_color(theme::border_subtle())
+                    .hover(|s| {
+                        s.bg(theme::bg_row_hover())
+                            .border_color(theme::border_button_hover())
+                    })
                     .flex()
                     .flex_row()
                     .items_center()
@@ -936,6 +929,7 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                     .child(
                         div()
                             .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text_secondary())
                             .child(SharedString::from(t.repair_more)),
                     )
@@ -954,76 +948,81 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                     div()
                         .w_full()
                         .flex()
-                        .flex_col()
-                        .gap_1p5()
-                        .child(
-                            Button::new("rep-proxy-only")
-                                .w_full()
-                                .outline()
-                                .label(t.repair_proxy_only)
-                                .on_click(cx.listener(|this, _ev, _window, cx| {
-                                    this.run_proxy_restore(cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("rep-clean-wfp")
-                                .w_full()
-                                .outline()
-                                .label(t.repair_clean_wfp)
-                                .on_click(cx.listener(|this, _ev, _window, cx| {
-                                    this.run_clean_wfp(cx);
-                                })),
-                        ),
+                        .flex_row()
+                        .gap_2()
+                        .child(div().flex_1().child(matte_button(
+                            "rep-proxy-only",
+                            Some((IconName::RotateCcw, theme::cyan())),
+                            t.repair_proxy_only,
+                            false,
+                            cx.listener(|this, _ev, _window, cx| {
+                                this.run_proxy_restore(cx);
+                            }),
+                        )))
+                        .child(div().flex_1().child(matte_button(
+                            "rep-clean-wfp",
+                            Some((IconName::Shield, theme::amber_text())),
+                            t.repair_clean_wfp,
+                            false,
+                            cx.listener(|this, _ev, _window, cx| {
+                                this.run_clean_wfp(cx);
+                            }),
+                        ))),
                 )
             }),
     );
 
-    let mut support_card = section_card(t.group_support)
+    let mut support_card = surface_card()
+        .child(section_header(t.group_support))
         .child(
             div()
+                .id("row-rep-verify")
                 .w_full()
                 .px_3()
                 .py_2p5()
+                .hover(|s| s.bg(theme::bg_row_hover()))
                 .flex()
                 .flex_row()
                 .items_center()
                 .justify_between()
                 .gap_2()
                 .child(row_text(t.action_test, t.repair_verify_desc))
-                .child(
-                    Button::new("rep-verify")
-                        .outline()
-                        .disabled(app.verify_busy)
-                        .label(t.action_test)
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.run_verify_connectivity(cx);
-                        })),
-                ),
+                .child(compact_button(
+                    "rep-verify",
+                    Some((IconName::Activity, theme::cyan())),
+                    Some(t.action_test),
+                    app.verify_busy,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.run_verify_connectivity(cx);
+                    }),
+                )),
         )
-        .child(divider())
+        .child(hairline())
         .child(
             div()
+                .id("row-rep-issue")
                 .w_full()
                 .px_3()
                 .py_2p5()
+                .hover(|s| s.bg(theme::bg_row_hover()))
                 .flex()
                 .flex_row()
                 .items_center()
                 .justify_between()
                 .gap_2()
                 .child(row_text(t.repair_report, t.repair_report_desc))
-                .child(
-                    Button::new("rep-issue")
-                        .outline()
-                        .icon(ui_icon(IconName::Bug, 13., theme::amber_text()))
-                        .label(t.repair_report)
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.show_report_modal = true;
-                            cx.notify();
-                        })),
-                ),
+                .child(compact_button(
+                    "rep-issue",
+                    Some((IconName::Bug, theme::amber_text())),
+                    Some(t.repair_report),
+                    false,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.show_report_modal = true;
+                        cx.notify();
+                    }),
+                )),
         )
-        .child(divider())
+        .child(hairline())
         .child(
             div()
                 .w_full()
@@ -1038,50 +1037,39 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                         .flex()
                         .flex_row()
                         .gap_2()
-                        .child(
-                            div().flex_1().child(
-                                Button::new("rep-run-diag")
-                                    .w_full()
-                                    .outline()
-                                    .disabled(app.diag_busy)
-                                    .label(t.repair_diag)
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                                        this.run_diagnostics(cx);
-                                    })),
-                            ),
-                        )
-                        .child(
-                            div().flex_1().child(
-                                Button::new("rep-copy-diag")
-                                    .w_full()
-                                    .secondary()
-                                    .icon(ui_icon(IconName::Copy, 13., theme::cyan()))
-                                    .label(t.repair_copy_diag)
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                                        let report = this.core.diagnostics_report();
-                                        cx.write_to_clipboard(ClipboardItem::new_string(report));
-                                        this.set_toast(t.action_copied.to_string(), false, cx);
-                                    })),
-                            ),
-                        ),
+                        .child(div().flex_1().child(matte_button(
+                            "rep-run-diag",
+                            Some((IconName::Search, theme::sky())),
+                            t.repair_diag,
+                            app.diag_busy,
+                            cx.listener(|this, _ev, _window, cx| {
+                                this.run_diagnostics(cx);
+                            }),
+                        )))
+                        .child(div().flex_1().child(matte_button(
+                            "rep-copy-diag",
+                            Some((IconName::Copy, theme::emerald_text())),
+                            t.repair_copy_diag,
+                            false,
+                            cx.listener(|this, _ev, _window, cx| {
+                                let report = this.core.diagnostics_report();
+                                cx.write_to_clipboard(ClipboardItem::new_string(report));
+                                this.set_toast(t.action_copied.to_string(), false, cx);
+                            }),
+                        ))),
                 ),
         );
 
     if !app.diagnostics.is_empty() {
-        let mut diag_box = div()
-            .w_full()
-            .px_3()
-            .pb_2p5()
+        let mut diag_box = terminal_box()
+            .p_2()
+            .font_family("Consolas")
             .flex()
             .flex_col()
             .gap_1();
         for item in &app.diagnostics {
             diag_box = diag_box.child(
                 div()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .bg(theme::bg_surface())
                     .flex()
                     .flex_row()
                     .items_start()
@@ -1109,7 +1097,7 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                     ),
             );
         }
-        support_card = support_card.child(diag_box);
+        support_card = support_card.child(div().px_3().pb_3().child(diag_box));
     }
 
     div()
@@ -1129,19 +1117,30 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         "spoofdpi.exe {}",
         engine::build_spoofdpi_args(&cfg.engine_config()).join(" ")
     );
+    let cli_for_copy = cli_preview.clone();
     let json_cfg = serde_json::to_string_pretty(cfg).unwrap_or_default();
 
     let notice = div()
         .w_full()
         .px_3()
         .py_2()
-        .rounded_lg()
+        .rounded_xl()
         .bg(theme::amber_bg())
         .border_1()
         .border_color(theme::amber_border())
-        .text_size(px(11.))
-        .text_color(theme::amber_text())
-        .child(SharedString::from(t.adv_notice));
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(ui_icon(IconName::TriangleAlert, 14., theme::amber_text()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(11.))
+                .text_color(theme::amber_text())
+                .child(SharedString::from(t.adv_notice)),
+        );
 
     let chunk_row = div()
         .w_full()
@@ -1151,35 +1150,26 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .flex_col()
         .gap_2()
         .child(row_text(t.adv_chunk, t.adv_chunk_desc))
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap_1p5()
-                .children([2u16, 4, 8, 16].into_iter().map(|sz| {
-                    let active = cfg.chunk_size == sz;
-                    div()
-                        .flex_1()
-                        .child(seg_chip_full(
-                            match sz {
-                                2 => "chunk-2",
-                                4 => "chunk-4",
-                                8 => "chunk-8",
-                                _ => "chunk-16",
-                            },
-                            match sz {
-                                2 => "2 B",
-                                4 => "4 B",
-                                8 => "8 B",
-                                _ => "16 B",
-                            },
-                            active,
-                            cx.listener(move |this, _ev, _window, cx| {
-                                this.mutate_config(|c| c.chunk_size = sz, true, cx);
-                            }),
-                        ))
-                })),
-        );
+        .child(segmented_rail().children([2u16, 4, 8, 16].into_iter().map(|sz| {
+            rail_pill(
+                match sz {
+                    2 => "chunk-2",
+                    4 => "chunk-4",
+                    8 => "chunk-8",
+                    _ => "chunk-16",
+                },
+                match sz {
+                    2 => "2 B",
+                    4 => "4 B",
+                    8 => "8 B",
+                    _ => "16 B",
+                },
+                cfg.chunk_size == sz,
+                cx.listener(move |this, _ev, _window, cx| {
+                    this.mutate_config(|c| c.chunk_size = sz, true, cx);
+                }),
+            )
+        })));
 
     let ports_row = div()
         .w_full()
@@ -1191,7 +1181,7 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .child(
             div()
                 .text_xs()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text_primary())
                 .child(SharedString::from(t.adv_ports)),
         )
@@ -1212,7 +1202,12 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                                 .text_color(theme::text_muted())
                                 .child(SharedString::from(t.adv_proxy_port)),
                         )
-                        .child(Input::new(&app.proxy_port_input).h(px(30.))),
+                        .child(
+                            div()
+                                .rounded_lg()
+                                .bg(theme::bg_input())
+                                .child(Input::new(&app.proxy_port_input).h(px(30.))),
+                        ),
                 )
                 .child(
                     div()
@@ -1226,33 +1221,64 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                                 .text_color(theme::text_muted())
                                 .child(SharedString::from(t.adv_pac_port)),
                         )
-                        .child(Input::new(&app.pac_port_input).h(px(30.))),
+                        .child(
+                            div()
+                                .rounded_lg()
+                                .bg(theme::bg_input())
+                                .child(Input::new(&app.pac_port_input).h(px(30.))),
+                        ),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .items_end()
-                        .child(
-                            Button::new("adv-save-ports")
-                                .outline()
-                                .label(t.action_save)
-                                .on_click(cx.listener(|this, _ev, _window, cx| {
-                                    this.save_ports(cx);
-                                })),
-                        ),
+                    div().flex().items_end().child(compact_button(
+                        "adv-save-ports",
+                        Some((IconName::Check, theme::emerald_text())),
+                        Some(t.action_save),
+                        false,
+                        cx.listener(|this, _ev, _window, cx| {
+                            this.save_ports(cx);
+                        }),
+                    )),
                 ),
         )
         .child(
-            div()
-                .w_full()
-                .p_2()
-                .rounded_lg()
-                .bg(theme::bg_surface())
-                .border_1()
-                .border_color(theme::border_subtle())
-                .text_size(px(10.))
-                .text_color(theme::text_muted())
-                .child(SharedString::from(cli_preview)),
+            terminal_box()
+                .p_2p5()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::text_dim())
+                                .child(SharedString::from(t.adv_cli.to_uppercase())),
+                        )
+                        .child(compact_button(
+                            "adv-copy-cli",
+                            Some((IconName::Copy, theme::sky())),
+                            None,
+                            false,
+                            cx.listener(move |this, _ev, _window, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                    cli_for_copy.clone(),
+                                ));
+                                this.set_toast(t.action_copied.to_string(), false, cx);
+                            }),
+                        )),
+                )
+                .child(
+                    div()
+                        .font_family("Consolas")
+                        .text_size(px(10.))
+                        .text_color(theme::text_secondary())
+                        .child(SharedString::from(cli_preview)),
+                ),
         );
 
     let backup_row = div()
@@ -1265,7 +1291,7 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .child(
             div()
                 .text_xs()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text_primary())
                 .child(SharedString::from(t.adv_backup)),
         )
@@ -1274,60 +1300,54 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
                 .flex()
                 .flex_row()
                 .gap_2()
-                .child(
-                    div().flex_1().child(
-                        Button::new("adv-copy-json")
-                            .w_full()
-                            .outline()
-                            .icon(ui_icon(IconName::Copy, 13., theme::cyan()))
-                            .label(t.adv_copy_json)
-                            .on_click(cx.listener(move |this, _ev, _window, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(json_cfg.clone()));
-                                this.set_toast(t.action_copied.to_string(), false, cx);
-                            })),
-                    ),
-                )
-                .child(
-                    div().flex_1().child(
-                        Button::new("adv-open-dir")
-                            .w_full()
-                            .outline()
-                            .icon(ui_icon(IconName::FolderOpen, 13., theme::text_secondary()))
-                            .label(t.adv_open_folder)
-                            .on_click(cx.listener(|this, _ev, _window, cx| {
-                                if let Err(e) = this.core.open_data_folder() {
-                                    this.set_toast(e, true, cx);
-                                }
-                            })),
-                    ),
-                ),
+                .child(div().flex_1().child(matte_button(
+                    "adv-copy-json",
+                    Some((IconName::Copy, theme::sky())),
+                    t.adv_copy_json,
+                    false,
+                    cx.listener(move |this, _ev, _window, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(json_cfg.clone()));
+                        this.set_toast(t.action_copied.to_string(), false, cx);
+                    }),
+                )))
+                .child(div().flex_1().child(matte_button(
+                    "adv-open-dir",
+                    Some((IconName::FolderOpen, theme::cyan())),
+                    t.adv_open_folder,
+                    false,
+                    cx.listener(|this, _ev, _window, cx| {
+                        if let Err(e) = this.core.open_data_folder() {
+                            this.set_toast(e, true, cx);
+                        }
+                    }),
+                ))),
         )
-        .child(
-            Button::new("adv-reset")
-                .w_full()
-                .danger()
-                .icon(ui_icon(IconName::RotateCcw, 13., theme::text_primary()))
-                .label(if app.reset_confirm_pending {
-                    t.adv_reset_confirm
+        .child(danger_button(
+            "adv-reset",
+            Some(IconName::RotateCcw),
+            if app.reset_confirm_pending {
+                t.adv_reset_confirm
+            } else {
+                t.adv_reset
+            },
+            app.reset_confirm_pending,
+            cx.listener(|this, _ev, window, cx| {
+                if this.reset_confirm_pending {
+                    this.reset_confirm_pending = false;
+                    this.reset_all_defaults(window, cx);
                 } else {
-                    t.adv_reset
-                })
-                .on_click(cx.listener(|this, _ev, window, cx| {
-                    if this.reset_confirm_pending {
-                        this.reset_confirm_pending = false;
-                        this.reset_all_defaults(window, cx);
-                    } else {
-                        this.reset_confirm_pending = true;
-                        cx.notify();
-                    }
-                })),
-        );
+                    this.reset_confirm_pending = true;
+                    cx.notify();
+                }
+            }),
+        ));
 
-    let adv_card = section_card(t.group_advanced)
+    let adv_card = surface_card()
+        .child(section_header(t.group_advanced))
         .child(chunk_row)
-        .child(divider())
+        .child(hairline())
         .child(ports_row)
-        .child(divider())
+        .child(hairline())
         .child(backup_row);
 
     div()
@@ -1340,32 +1360,6 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .into_any_element()
 }
 
-fn section_card(title: &'static str) -> gpui::Div {
-    div()
-        .w_full()
-        .rounded_xl()
-        .bg(theme::bg_card())
-        .border_1()
-        .border_color(theme::border_subtle())
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .px_3()
-                .pt_2p5()
-                .pb_1()
-                .text_size(px(10.))
-                .font_weight(gpui::FontWeight::BOLD)
-                .text_color(theme::text_dim())
-                .child(SharedString::from(title)),
-        )
-}
-
-fn divider() -> gpui::Div {
-    div().h(px(1.)).w_full().bg(theme::border_subtle())
-}
-
 fn row_text(title: &'static str, desc: &'static str) -> gpui::Div {
     div()
         .flex_1()
@@ -1376,7 +1370,7 @@ fn row_text(title: &'static str, desc: &'static str) -> gpui::Div {
         .child(
             div()
                 .text_xs()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text_primary())
                 .child(SharedString::from(title)),
         )
@@ -1394,101 +1388,64 @@ fn switch_row(
     desc: &'static str,
     checked: bool,
     disabled: bool,
-    on_click: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> gpui::Div {
+    on_toggle: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
     div()
+        .id(SharedString::from(format!("row-{id}")))
         .w_full()
         .px_3()
         .py_2p5()
+        .hover(|s| s.bg(theme::bg_row_hover()))
         .flex()
         .flex_row()
         .items_center()
         .justify_between()
         .gap_2()
         .child(row_text(title, desc))
-        .child(
-            Switch::new(id)
-                .checked(checked)
-                .disabled(disabled)
-                .on_click(on_click),
-        )
+        .child(modern_switch(id, checked, disabled, on_toggle))
 }
 
-fn seg_chip(
-    id: &'static str,
-    label: &'static str,
+fn option_chip(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
     active: bool,
     on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> impl gpui::IntoElement {
+) -> gpui::Stateful<gpui::Div> {
     div()
-        .id(id)
+        .id(id.into())
         .px_2p5()
         .py_1()
         .rounded_lg()
         .border_1()
         .border_color(if active {
-            theme::cyan_border()
+            theme::sky_pill_border()
         } else {
             theme::border_subtle()
         })
         .bg(if active {
-            theme::cyan_bg()
+            theme::sky_pill_bg()
         } else {
             theme::bg_surface()
         })
         .text_size(px(11.))
         .font_weight(if active {
-            gpui::FontWeight::SEMIBOLD
+            FontWeight::SEMIBOLD
         } else {
-            gpui::FontWeight::NORMAL
+            FontWeight::NORMAL
         })
         .text_color(if active {
-            theme::cyan()
+            theme::sky()
         } else {
-            theme::text_muted()
+            theme::text_secondary()
         })
         .cursor_pointer()
+        .hover(|s| {
+            s.border_color(if active {
+                theme::sky()
+            } else {
+                theme::border_button_hover()
+            })
+        })
         .on_click(on_click)
-        .child(SharedString::from(label))
-}
-
-fn seg_chip_full(
-    id: &'static str,
-    label: &'static str,
-    active: bool,
-    on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> impl gpui::IntoElement {
-    div()
-        .id(id)
-        .w_full()
-        .py_1p5()
-        .rounded_lg()
-        .border_1()
-        .border_color(if active {
-            theme::cyan_border()
-        } else {
-            theme::border_subtle()
-        })
-        .bg(if active {
-            theme::cyan_bg()
-        } else {
-            theme::bg_surface()
-        })
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(11.))
-        .font_weight(if active {
-            gpui::FontWeight::SEMIBOLD
-        } else {
-            gpui::FontWeight::NORMAL
-        })
-        .text_color(if active {
-            theme::cyan()
-        } else {
-            theme::text_muted()
-        })
-        .cursor_pointer()
-        .on_click(on_click)
-        .child(SharedString::from(label))
+        .child(label.into())
 }
