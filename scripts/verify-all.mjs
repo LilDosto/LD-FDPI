@@ -30,7 +30,7 @@ const ROOT = path.resolve(__dirname, "..");
 const BIN_DIR = path.join(ROOT, "src-tauri", "binaries");
 const SIDECAR = path.join(BIN_DIR, "spoofdpi-x86_64-pc-windows-gnu.exe");
 const SIDECAR_SHA256 =
-  "cfba437e34617e9992497f0565408aea3df0f6eadb3288acade1bcffb71cf010";
+  "b0d6e68dcb5c2e0ccd07d6fbc1b4b95d1a2d2c19b6254be5aec9c20dfc4589c5";
 const WINTUN_DLL = path.join(BIN_DIR, "wintun.dll");
 const WINTUN_SHA256 =
   "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce";

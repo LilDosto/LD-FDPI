@@ -14,6 +14,10 @@ func TestValidateJobCommand_WindowsAccepts(t *testing.T) {
 		`netsh interface ipv4 add dnsservers name="BypaxTUN" address=1.0.0.1 index=2 validate=no`,
 		`netsh interface ipv4 add route 192.168.1.1/32 "BypaxTUN" 10.0.0.2 metric=1`,
 		`netsh interface ipv4 set dnsservers name="BypaxTUN #2" source=dhcp`,
+		`netsh interface ipv4 set interface interface="LD-TUN" metric=1`,
+		`netsh interface ipv4 set interface interface="LD-TUN" metric=automatic`,
+		`netsh interface ipv6 add route ::/1 "LD-TUN" metric=1`,
+		`netsh interface ipv6 delete route 8000::/1 "LD-TUN"`,
 	}
 	for _, c := range ok {
 		if err := validateJobCommand("windows", c); err != nil {
@@ -45,6 +49,8 @@ func TestValidateJobCommand_Rejects(t *testing.T) {
 		{"windows", `netsh interface ipv4 set dnsservers name="Ethernet" source=static address=6.6.6.6 validate=no`},
 		{"windows", `netsh interface ipv4 set address name="Wi-Fi" source=dhcp`},
 		{"windows", `netsh interface ipv4 delete route 0.0.0.0/0 "Ethernet"`},
+		{"windows", `netsh interface ipv4 set interface interface="Ethernet" metric=1`},
+		{"windows", `netsh interface ipv6 add route ::/1 "Ethernet" metric=1`},
 		// mentioning the TUN name elsewhere must not satisfy the check
 		{"windows", `netsh interface ipv4 set dnsservers name="Ethernet" source=static address=6.6.6.6 comment=BypaxTUN`},
 		{"windows", `netsh interface ipv4 set address name="BypaxTUN" name="Ethernet" source=dhcp`},

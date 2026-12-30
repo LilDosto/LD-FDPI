@@ -31,16 +31,22 @@ var allowedJobTools = map[string]bool{
 // interface names and netsh `key="value"` pairs. No shell metacharacters.
 var jobCharset = regexp.MustCompile(`^[A-Za-z0-9 ._:/=,"#-]+$`)
 
-// Windows: every netsh command must be one of a few `interface ipv4` sub-commands whose
-// interface argument is the BypaxTUN adapter, so a forged file cannot touch the physical
-// adapter's DNS, addresses or routes. The interface must sit in the position netsh reads
-// it from (`name=` for address/dns, the positional argument for routes) - merely
-// mentioning "BypaxTUN" elsewhere on the line is not enough.
+// Windows: every netsh command must be one of a few `interface ipv4`/`ipv6` sub-commands whose
+// interface argument is the LD-TUN / BypaxTUN adapter, so a forged file cannot touch the physical
+// adapter's DNS, addresses, metrics, or routes. The interface must sit in the position netsh reads
+// it from (`name=`/`interface=` or the positional route argument) - merely mentioning the TUN name
+// elsewhere on the line is not enough.
 var winNetshJob = regexp.MustCompile(
-	`^netsh interface ipv4 (` +
+	`^netsh interface (` +
+		`ipv4 (` +
 		`(set address|set dnsservers|add dnsservers) name="?(?:LD-TUN|BypaxTUN)[ #0-9]*"?( |$)` +
 		`|` +
+		`set interface interface="?(?:LD-TUN|BypaxTUN)[ #0-9]*"? metric=(?:[0-9]+|automatic)$` +
+		`|` +
 		`(add route|delete route) [0-9./]+ "?(?:LD-TUN|BypaxTUN)[ #0-9]*"?( |$)` +
+		`)` +
+		`|` +
+		`ipv6 (add route|delete route) [0-9a-fA-F:/]+ "?(?:LD-TUN|BypaxTUN)[ #0-9]*"?( metric=[0-9]+)?$` +
 		`)`)
 
 // ValidateJobCommand reports whether cmd may be executed by ApplyJobs/ResetJobs.
@@ -72,7 +78,7 @@ func validateJobCommand(goos, cmd string) error {
 		if !winNetshJob.MatchString(cmd) {
 			return fmt.Errorf("netsh command is not an allowed BypaxTUN operation")
 		}
-		if strings.Count(cmd, "name=") > 1 {
+		if strings.Count(cmd, "name=") > 1 || strings.Count(cmd, "interface=") > 1 {
 			return fmt.Errorf("netsh command names more than one interface")
 		}
 	}

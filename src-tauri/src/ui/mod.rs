@@ -220,7 +220,7 @@ impl LdFdpiApp {
                         {
                             changed = true;
                         }
-                        if app.connecting_ui && !snap.status.connecting {
+                        if app.connecting_ui && !app.in_flight_action && !snap.status.connecting {
                             app.connecting_ui = false;
                             changed = true;
                         }
