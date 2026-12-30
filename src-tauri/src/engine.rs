@@ -1386,7 +1386,7 @@ fn probe_direct_https(url: &str, timeout_secs: &str) -> (bool, u64, String) {
         (true, elapsed, format!("TUN {url} yanıtı {elapsed} ms"))
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        (false, elapsed, format!("TUN {url} başarısız: {stderr}"))
+        (false, elapsed, format!("TUN {url} başarısız ({elapsed} ms): {stderr}"))
     }
 }
 
@@ -1398,11 +1398,15 @@ fn probe_direct_https(_url: &str, _timeout_secs: &str) -> (bool, u64, String) {
 /// Probes direct connectivity through the Wintun TUN adapter (`LD-TUN`) without proxy.
 pub fn probe_tun_connectivity() -> ProbeSummary {
     let mut discord = probe_direct_https("https://discord.com", "5");
-    for wait_ms in [500u64, 1000u64] {
+    for wait_ms in [600u64, 1200u64] {
         if discord.0 {
             break;
         }
         std::thread::sleep(Duration::from_millis(wait_ms));
+        // Flush Windows Dnscache before retrying: if the first probe ran before
+        // Windows bound LD-TUN's DNS servers, Dnscache stores a negative cache
+        // entry for discord.com that would otherwise fail every retry instantly.
+        let _ = flush_dns_cache();
         let retry = probe_direct_https("https://discord.com", "5");
         if retry.0 {
             discord = retry;
@@ -1414,11 +1418,20 @@ pub fn probe_tun_connectivity() -> ProbeSummary {
     let mut web = probe_direct_https("https://example.com", "4");
     if !web.0 {
         std::thread::sleep(Duration::from_millis(500));
-        let retry = probe_direct_https("https://example.com", "4");
+        let _ = flush_dns_cache();
+        web = probe_direct_https("https://example.com", "4");
+    }
+
+    // If example.com succeeded (proving TUN + DoH are live), flush any stale
+    // negative DNS cache entry and give discord.com one final clean attempt.
+    if web.0 && !discord.0 {
+        let _ = flush_dns_cache();
+        std::thread::sleep(Duration::from_millis(300));
+        let retry = probe_direct_https("https://discord.com", "5");
         if retry.0 {
-            web = retry;
+            discord = retry;
         } else {
-            web = retry;
+            discord = retry;
         }
     }
     let network_ms = tcp_latency("1.1.1.1", 443).unwrap_or(0);

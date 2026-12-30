@@ -1,6 +1,6 @@
 [package]
 name = "ld-fdpi"
-version = "2.0.3"
+version = "2.0.4"
 description = "LD FDPI - Zor aglar icin yerel proxy, Wintun TUN ve DPI bypass araci (Pure Rust, GPUI, SpoofDPI 1.5.3)"
 authors = ["LD FDPI Team"]
 license = "MIT"

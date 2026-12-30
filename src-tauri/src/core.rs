@@ -1959,7 +1959,7 @@ fn try_start_tun_session(
         proxy_sentinel::disarm_stale_cleanup();
         return Err(e);
     }
-    std::thread::sleep(Duration::from_millis(400));
+    std::thread::sleep(Duration::from_millis(900));
     let _ = engine::flush_dns_cache();
 
     let probe = engine::probe_tun_connectivity();
