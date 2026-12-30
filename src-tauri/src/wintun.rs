@@ -144,6 +144,8 @@ pub fn cleanup_tun_residue() -> Result<String, String> {
         if run_netsh(&["interface", "ipv4", "show", "interface", adapter]) == Some(true) {
             let _ = run_netsh(&["interface", "ipv4", "delete", "route", "0.0.0.0/1", adapter]);
             let _ = run_netsh(&["interface", "ipv4", "delete", "route", "128.0.0.0/1", adapter]);
+            let _ = run_netsh(&["interface", "ipv6", "delete", "route", "::/1", adapter]);
+            let _ = run_netsh(&["interface", "ipv6", "delete", "route", "8000::/1", adapter]);
             let _ = run_netsh(&[
                 "interface",
                 "ipv4",

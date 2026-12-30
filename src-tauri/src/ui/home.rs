@@ -191,10 +191,14 @@ pub fn render_home(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .when(!busy, |el| {
             el.cursor_pointer()
                 .hover(move |s| s.border_color(orb_hover_border).bg(rgb(0x132238)))
-                .active(|s| s.mt(px(1.)).opacity(0.92))
-                .on_click(cx.listener(|this, _ev, _window, cx| {
-                    this.toggle_connection(cx);
-                }))
+                .active(|s| s.opacity(0.90))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _ev, _window, cx| {
+                        cx.stop_propagation();
+                        this.toggle_connection(cx);
+                    }),
+                )
         })
         .child(
             div()

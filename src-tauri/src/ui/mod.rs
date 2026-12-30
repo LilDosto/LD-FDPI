@@ -11,7 +11,7 @@ pub mod theme;
 
 use std::collections::HashMap;
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -88,6 +88,11 @@ pub struct LdFdpiApp {
     pub bypass_busy: bool,
     pub captive_busy: bool,
 
+    pub internet_ping_ms: Option<u64>,
+    pub internet_ping_host: &'static str,
+    pub last_ping_at: Option<Instant>,
+    pub ping_in_flight: bool,
+
     pub toast: Option<(String, bool, u64)>,
     pub toast_seq: u64,
     pub verify_overlay: Option<VerifyResponse>,
@@ -141,7 +146,8 @@ impl LdFdpiApp {
         let wizard_isp = snapshot.config.isp_profile.clone();
 
         // Background auto-connect on boot if enabled (and wizard already done).
-        if snapshot.config.auto_connect && snapshot.config.first_run_done {
+        let boot_auto_connecting = snapshot.config.auto_connect && snapshot.config.first_run_done;
+        if boot_auto_connecting {
             let core_boot = Arc::clone(&core);
             std::thread::spawn(move || {
                 let _ = core_boot.start_with_optional_optimize(None, false);
@@ -218,7 +224,21 @@ impl LdFdpiApp {
                             app.connecting_ui = false;
                             changed = true;
                         }
+                        let now_connected = snap.status.is_connected;
                         app.snapshot = snap;
+                        if now_connected {
+                            let due = app
+                                .last_ping_at
+                                .map(|t| t.elapsed() >= Duration::from_secs(12))
+                                .unwrap_or(true);
+                            if due && !app.ping_in_flight {
+                                app.refresh_internet_ping(cx);
+                            }
+                        } else if app.internet_ping_ms.is_some() || app.last_ping_at.is_some() {
+                            app.internet_ping_ms = None;
+                            app.last_ping_at = None;
+                            changed = true;
+                        }
                         if cur_lang != last_lang {
                             last_lang = cur_lang;
                             changed = true;
@@ -273,7 +293,7 @@ impl LdFdpiApp {
             settings_tab: SettingsTab::General,
             log_filter: LogFilter::All,
             in_flight_action: false,
-            connecting_ui: false,
+            connecting_ui: boot_auto_connecting,
             manual_connect_started: false,
             uwp_busy: false,
             verify_busy: false,
@@ -282,6 +302,10 @@ impl LdFdpiApp {
             doh_busy: false,
             bypass_busy: false,
             captive_busy: false,
+            internet_ping_ms: None,
+            internet_ping_host: "1.1.1.1",
+            last_ping_at: None,
+            ping_in_flight: false,
             toast: None,
             toast_seq: 0,
             verify_overlay: None,
@@ -358,6 +382,12 @@ impl LdFdpiApp {
             app.connecting_ui = false;
             app.snapshot = app.core.snapshot();
             app.logs = app.core.logs_snapshot();
+            if app.snapshot.status.is_connected {
+                app.refresh_internet_ping(cx);
+            } else {
+                app.internet_ping_ms = None;
+                app.last_ping_at = None;
+            }
             match res {
                 Ok((msg, warn)) => {
                     if let Some(w) = warn {
@@ -371,6 +401,30 @@ impl LdFdpiApp {
                 }
             }
             cx.notify();
+        });
+    }
+
+    pub fn refresh_internet_ping(&mut self, cx: &mut Context<Self>) {
+        if self.ping_in_flight {
+            return;
+        }
+        self.ping_in_flight = true;
+        self.last_ping_at = Some(Instant::now());
+
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(engine::measure_direct_internet_rtt());
+        });
+
+        self.await_channel(rx, cx, |app, res, cx| {
+            app.ping_in_flight = false;
+            if app.snapshot.status.is_connected {
+                if let Some((ms, host)) = res {
+                    app.internet_ping_ms = Some(ms);
+                    app.internet_ping_host = host;
+                    cx.notify();
+                }
+            }
         });
     }
 
@@ -528,6 +582,12 @@ impl LdFdpiApp {
             app.connecting_ui = false;
             app.snapshot = app.core.snapshot();
             app.logs = app.core.logs_snapshot();
+            if app.snapshot.status.is_connected {
+                app.refresh_internet_ping(cx);
+            } else {
+                app.internet_ping_ms = None;
+                app.last_ping_at = None;
+            }
             match res {
                 Ok(r) => app.set_toast(r.warning.unwrap_or(r.message), false, cx),
                 Err(e) => app.set_toast(e, true, cx),
@@ -873,7 +933,14 @@ impl Render for LdFdpiApp {
         let t = i18n::copy(lang);
         let status = &self.snapshot.status;
         let connected = status.is_connected;
-        let latency_ms = status.latency_ms;
+        let direct_ping_ms = self
+            .internet_ping_ms
+            .or_else(|| (status.network_ms > 0).then_some(status.network_ms));
+        let ping_tooltip = if lang.is_tr() {
+            format!("İnternet gecikmesi ({})", self.internet_ping_host)
+        } else {
+            format!("Internet latency ({})", self.internet_ping_host)
+        };
         let log_count = self.logs.len();
 
         // Top bar fused seamlessly with the `#0B1220` DWM Windows titlebar
@@ -923,9 +990,12 @@ impl Render for LdFdpiApp {
                             ),
                     ),
             )
-            .when(connected && latency_ms > 0, |el| {
+            .when(connected && direct_ping_ms.is_some(), |el| {
+                let ms = direct_ping_ms.unwrap_or(0);
+                let tip = ping_tooltip.clone();
                 el.child(
                     div()
+                        .id("top-latency-pill")
                         .px_2p5()
                         .py_1()
                         .rounded_full()
@@ -937,6 +1007,9 @@ impl Render for LdFdpiApp {
                         .flex_row()
                         .items_center()
                         .gap_1p5()
+                        .tooltip(move |window, cx| {
+                            gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                        })
                         .child(
                             div()
                                 .w(px(6.))
@@ -953,7 +1026,7 @@ impl Render for LdFdpiApp {
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::emerald_text())
-                                .child(SharedString::from(format!("{latency_ms} ms"))),
+                                .child(SharedString::from(format!("{ms} ms"))),
                         ),
                 )
             });

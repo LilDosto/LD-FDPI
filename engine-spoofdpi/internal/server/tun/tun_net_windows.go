@@ -226,7 +226,16 @@ func (n *tunSystemNetworkWindows) BuildJobs() ([]netutil.NetworkJob, error) {
 		Reset:       fmt.Sprintf("netsh interface ipv4 delete route 128.0.0.0/1 \"%s\"", tunName),
 	})
 
-	// 4. Configure DNS servers on TUN interface (ensures games/Roblox resolve DNS via TUN)
+	// 4. Prioritize TUN interface metric so Windows DNS Client queries LD-TUN's
+	// DNS servers before physical Ethernet/Wi-Fi adapters (which often have metric 25).
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "prioritize TUN interface metric for DNS",
+		Apply:       fmt.Sprintf("netsh interface ipv4 set interface interface=\"%s\" metric=1", tunName),
+		Reset:       fmt.Sprintf("netsh interface ipv4 set interface interface=\"%s\" metric=automatic", tunName),
+		Optional:    true,
+	})
+
+	// 5. Configure DNS servers on TUN interface (ensures games/Roblox resolve DNS via TUN)
 	jobs = append(jobs, netutil.NetworkJob{
 		Description: "configure TUN primary DNS",
 		Apply:       fmt.Sprintf("netsh interface ipv4 set dnsservers name=\"%s\" source=static address=1.1.1.1 validate=no", tunName),
@@ -239,7 +248,23 @@ func (n *tunSystemNetworkWindows) BuildJobs() ([]netutil.NetworkJob, error) {
 		Reset:       "",
 	})
 
-	// 5. Send the DNS servers of the physical adapter through the TUN as well.
+	// 6. Capture IPv6 split routes into LD-TUN (IPv4-only gVisor stack drops v6)
+	// so dual-stack ISPs (e.g. Superonline 2a02:ff0:...) cannot leak IPv6 DNS
+	// queries directly out Ethernet and poison blocked domains with NXDOMAIN.
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "capture IPv6 ::/1 through TUN to prevent ISP IPv6 DNS leak",
+		Apply:       fmt.Sprintf("netsh interface ipv6 add route ::/1 \"%s\" metric=1", tunName),
+		Reset:       fmt.Sprintf("netsh interface ipv6 delete route ::/1 \"%s\"", tunName),
+		Optional:    true,
+	})
+	jobs = append(jobs, netutil.NetworkJob{
+		Description: "capture IPv6 8000::/1 through TUN to prevent ISP IPv6 DNS leak",
+		Apply:       fmt.Sprintf("netsh interface ipv6 add route 8000::/1 \"%s\" metric=1", tunName),
+		Reset:       fmt.Sprintf("netsh interface ipv6 delete route 8000::/1 \"%s\"", tunName),
+		Optional:    true,
+	})
+
+	// 7. Send the DNS servers of the physical adapter through the TUN as well.
 	// They sit on the local subnet (or are reachable via the gateway) so the /1
 	// routes above lose to a more specific on-link route and Windows would query
 	// the ISP's resolver directly, bypassing the DoH interception.

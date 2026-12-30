@@ -157,14 +157,9 @@ fn render_search_results(
         (t.update_title, t.update_check, SettingsTab::General),
         (t.isp_label, t.isp_desc, SettingsTab::Connection),
         (t.power_title, t.power_desc, SettingsTab::Connection),
-        (t.compat_long, t.compat_long_desc, SettingsTab::Connection),
         (t.power_auto, t.power_auto_desc, SettingsTab::Connection),
         (t.dns_title, t.dns_desc, SettingsTab::Connection),
-        (t.toggle_game, t.game_long_desc, SettingsTab::Connection),
-        (t.store_long, t.store_long_desc, SettingsTab::Connection),
-        (t.captive_title, t.captive_desc, SettingsTab::Connection),
         (t.repair_title, t.repair_desc, SettingsTab::Repair),
-        (t.repair_report, t.repair_report_desc, SettingsTab::Repair),
         (t.repair_diag, t.repair_diag_desc, SettingsTab::Repair),
         (t.adv_chunk, t.adv_chunk_desc, SettingsTab::Advanced),
         (t.adv_ports, t.adv_cli, SettingsTab::Advanced),
@@ -725,70 +720,9 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
         .child(section_header(t.group_access))
         .child(power_row)
         .child(hairline())
-        .child(switch_row(
-            "set-compat-mode",
-            t.compat_long,
-            t.compat_long_desc,
-            cfg.quic_block,
-            busy,
-            cx.listener(|this, checked: &bool, _window, cx| {
-                this.set_compat_mode(*checked, cx);
-            }),
-        ))
-        .child(hairline())
         .child(auto_row)
         .child(hairline())
         .child(dns_row);
-
-    // 3. Games & Apps
-    let game_mode = cfg.connection_mode == "game";
-    let games_card = surface_card()
-        .child(section_header(t.group_games_apps))
-        .child(switch_row(
-            "set-game-mode",
-            t.toggle_game,
-            t.game_long_desc,
-            game_mode,
-            busy,
-            cx.listener(|this, checked: &bool, _window, cx| {
-                this.set_game_mode(*checked, cx);
-            }),
-        ))
-        .child(hairline())
-        .child(switch_row(
-            "set-uwp",
-            t.store_long,
-            t.store_long_desc,
-            cfg.uwp_loopback,
-            app.uwp_busy,
-            cx.listener(|this, checked: &bool, _window, cx| {
-                this.set_uwp_loopback(*checked, cx);
-            }),
-        ))
-        .child(hairline())
-        .child(
-            div()
-                .id("row-set-captive")
-                .w_full()
-                .px_3()
-                .py_2p5()
-                .hover(|s| s.bg(theme::bg_row_hover()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(row_text(t.captive_title, t.captive_desc))
-                .child(compact_button(
-                    "set-captive-btn",
-                    Some((IconName::Wifi, theme::sky())),
-                    Some(t.captive_btn),
-                    app.captive_busy,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.run_captive_check(cx);
-                    }),
-                )),
-        );
 
     div()
         .w_full()
@@ -797,7 +731,6 @@ fn render_connection(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -
         .gap_2p5()
         .child(isp_card)
         .child(access_card)
-        .child(games_card)
         .into_any_element()
 }
 
@@ -855,6 +788,15 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
             cx.listener(|this, _ev, _window, cx| {
                 this.run_full_repair(cx);
             }),
+        ))
+        .child(matte_button(
+            "rep-verify",
+            Some((IconName::Activity, theme::cyan())),
+            t.action_test,
+            app.verify_busy || app.repair_busy,
+            cx.listener(|this, _ev, _window, cx| {
+                this.run_verify_connectivity(cx);
+            }),
         ));
 
     if let Some(report) = &app.repair_report {
@@ -895,6 +837,78 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
             );
         }
         repair_card = repair_card.child(steps_box);
+    }
+
+    let mut diag_section = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .child(div().flex_1().child(matte_button(
+                    "rep-run-diag",
+                    Some((IconName::Search, theme::sky())),
+                    t.repair_diag,
+                    app.diag_busy,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.run_diagnostics(cx);
+                    }),
+                )))
+                .child(div().flex_1().child(matte_button(
+                    "rep-copy-diag",
+                    Some((IconName::Copy, theme::emerald_text())),
+                    t.repair_copy_diag,
+                    false,
+                    cx.listener(|this, _ev, _window, cx| {
+                        let report = this.core.diagnostics_report();
+                        cx.write_to_clipboard(ClipboardItem::new_string(report));
+                        this.set_toast(t.action_copied.to_string(), false, cx);
+                    }),
+                ))),
+        );
+
+    if !app.diagnostics.is_empty() {
+        let mut diag_box = terminal_box()
+            .p_2()
+            .font_family("Consolas")
+            .flex()
+            .flex_col()
+            .gap_1();
+        for item in &app.diagnostics {
+            diag_box = diag_box.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap_1p5()
+                    .child(ui_icon(
+                        if item.passed {
+                            IconName::CircleCheck
+                        } else {
+                            IconName::TriangleAlert
+                        },
+                        12.,
+                        if item.passed {
+                            theme::emerald_text()
+                        } else {
+                            theme::rose_text()
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(10.))
+                            .text_color(theme::text_secondary())
+                            .child(SharedString::from(format!("{}: {}", item.name, item.detail))),
+                    ),
+            );
+        }
+        diag_section = diag_section.child(diag_box);
     }
 
     repair_card = repair_card.child(
@@ -947,158 +961,40 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
                 el.child(
                     div()
                         .w_full()
+                        .pt_1()
                         .flex()
-                        .flex_row()
-                        .gap_2()
-                        .child(div().flex_1().child(matte_button(
-                            "rep-proxy-only",
-                            Some((IconName::RotateCcw, theme::cyan())),
-                            t.repair_proxy_only,
-                            false,
-                            cx.listener(|this, _ev, _window, cx| {
-                                this.run_proxy_restore(cx);
-                            }),
-                        )))
-                        .child(div().flex_1().child(matte_button(
-                            "rep-clean-wfp",
-                            Some((IconName::Shield, theme::amber_text())),
-                            t.repair_clean_wfp,
-                            false,
-                            cx.listener(|this, _ev, _window, cx| {
-                                this.run_clean_wfp(cx);
-                            }),
-                        ))),
+                        .flex_col()
+                        .gap_2p5()
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .flex_row()
+                                .gap_2()
+                                .child(div().flex_1().child(matte_button(
+                                    "rep-proxy-only",
+                                    Some((IconName::RotateCcw, theme::cyan())),
+                                    t.repair_proxy_only,
+                                    false,
+                                    cx.listener(|this, _ev, _window, cx| {
+                                        this.run_proxy_restore(cx);
+                                    }),
+                                )))
+                                .child(div().flex_1().child(matte_button(
+                                    "rep-clean-wfp",
+                                    Some((IconName::Shield, theme::amber_text())),
+                                    t.repair_clean_wfp,
+                                    false,
+                                    cx.listener(|this, _ev, _window, cx| {
+                                        this.run_clean_wfp(cx);
+                                    }),
+                                ))),
+                        )
+                        .child(hairline())
+                        .child(diag_section),
                 )
             }),
     );
-
-    let mut support_card = surface_card()
-        .child(section_header(t.group_support))
-        .child(
-            div()
-                .id("row-rep-verify")
-                .w_full()
-                .px_3()
-                .py_2p5()
-                .hover(|s| s.bg(theme::bg_row_hover()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(row_text(t.action_test, t.repair_verify_desc))
-                .child(compact_button(
-                    "rep-verify",
-                    Some((IconName::Activity, theme::cyan())),
-                    Some(t.action_test),
-                    app.verify_busy,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.run_verify_connectivity(cx);
-                    }),
-                )),
-        )
-        .child(hairline())
-        .child(
-            div()
-                .id("row-rep-issue")
-                .w_full()
-                .px_3()
-                .py_2p5()
-                .hover(|s| s.bg(theme::bg_row_hover()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(row_text(t.repair_report, t.repair_report_desc))
-                .child(compact_button(
-                    "rep-issue",
-                    Some((IconName::Bug, theme::amber_text())),
-                    Some(t.repair_report),
-                    false,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.show_report_modal = true;
-                        cx.notify();
-                    }),
-                )),
-        )
-        .child(hairline())
-        .child(
-            div()
-                .w_full()
-                .px_3()
-                .py_2p5()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(row_text(t.repair_diag, t.repair_diag_desc))
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap_2()
-                        .child(div().flex_1().child(matte_button(
-                            "rep-run-diag",
-                            Some((IconName::Search, theme::sky())),
-                            t.repair_diag,
-                            app.diag_busy,
-                            cx.listener(|this, _ev, _window, cx| {
-                                this.run_diagnostics(cx);
-                            }),
-                        )))
-                        .child(div().flex_1().child(matte_button(
-                            "rep-copy-diag",
-                            Some((IconName::Copy, theme::emerald_text())),
-                            t.repair_copy_diag,
-                            false,
-                            cx.listener(|this, _ev, _window, cx| {
-                                let report = this.core.diagnostics_report();
-                                cx.write_to_clipboard(ClipboardItem::new_string(report));
-                                this.set_toast(t.action_copied.to_string(), false, cx);
-                            }),
-                        ))),
-                ),
-        );
-
-    if !app.diagnostics.is_empty() {
-        let mut diag_box = terminal_box()
-            .p_2()
-            .font_family("Consolas")
-            .flex()
-            .flex_col()
-            .gap_1();
-        for item in &app.diagnostics {
-            diag_box = diag_box.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_start()
-                    .gap_1p5()
-                    .child(ui_icon(
-                        if item.passed {
-                            IconName::CircleCheck
-                        } else {
-                            IconName::TriangleAlert
-                        },
-                        12.,
-                        if item.passed {
-                            theme::emerald_text()
-                        } else {
-                            theme::rose_text()
-                        },
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(10.))
-                            .text_color(theme::text_secondary())
-                            .child(SharedString::from(format!("{}: {}", item.name, item.detail))),
-                    ),
-            );
-        }
-        support_card = support_card.child(div().px_3().pb_3().child(diag_box));
-    }
 
     div()
         .w_full()
@@ -1106,7 +1002,6 @@ fn render_repair(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> An
         .flex_col()
         .gap_2p5()
         .child(repair_card)
-        .child(support_card)
         .into_any_element()
 }
 
@@ -1119,28 +1014,6 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
     );
     let cli_for_copy = cli_preview.clone();
     let json_cfg = serde_json::to_string_pretty(cfg).unwrap_or_default();
-
-    let notice = div()
-        .w_full()
-        .px_3()
-        .py_2()
-        .rounded_xl()
-        .bg(theme::amber_bg())
-        .border_1()
-        .border_color(theme::amber_border())
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .child(ui_icon(IconName::TriangleAlert, 14., theme::amber_text()))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(11.))
-                .text_color(theme::amber_text())
-                .child(SharedString::from(t.adv_notice)),
-        );
 
     let chunk_row = div()
         .w_full()
@@ -1355,7 +1228,6 @@ fn render_advanced(app: &LdFdpiApp, lang: Lang, cx: &mut Context<LdFdpiApp>) -> 
         .flex()
         .flex_col()
         .gap_2p5()
-        .child(notice)
         .child(adv_card)
         .into_any_element()
 }

@@ -37,7 +37,7 @@ pub const ENGINE_VERSION: &str = "1.5.3";
 /// SHA-256 of the verified SpoofDPI 1.5.3 + Wintun TUN Windows x64 engine binary.
 /// The sidecar is **never** executed unless the on-disk file matches this pin.
 pub const SIDECAR_SHA256: &str =
-    "ead0e27037b4ff0c2b3132173e17b8016572f4f8e09be1a9d84c1efef221b928";
+    "cfba437e34617e9992497f0565408aea3df0f6eadb3288acade1bcffb71cf010";
 /// A real SpoofDPI build is multi-MB. Anything smaller is a placeholder and must never be executed.
 pub const MIN_SIDECAR_BYTES: u64 = 1_500_000;
 
@@ -1181,6 +1181,18 @@ pub fn tcp_latency(host: &str, port: u16) -> Option<u64> {
     TcpStream::connect_timeout(&addr, Duration::from_millis(1200))
         .ok()
         .map(|_| started.elapsed().as_millis() as u64)
+}
+
+/// Measures direct internet TCP connect RTT bypassing any local proxy:
+/// primary `1.1.1.1:443`, fallback `8.8.8.8:443`. Zero PowerShell.
+pub fn measure_direct_internet_rtt() -> Option<(u64, &'static str)> {
+    if let Some(ms) = tcp_latency("1.1.1.1", 443) {
+        return Some((ms.max(1), "1.1.1.1"));
+    }
+    if let Some(ms) = tcp_latency("8.8.8.8", 443) {
+        return Some((ms.max(1), "8.8.8.8"));
+    }
+    None
 }
 
 /// ICMP echo to check direct physical-path reachability.
